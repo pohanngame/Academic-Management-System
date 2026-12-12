@@ -307,6 +307,52 @@ class TimetableCommonFreeServiceTest {
     }
 
     /**
+     * 所选教师全部被排除（这里：已映射但本批次无导入记录）时，参与判断的集合为空。
+     * 不能拿空集合去查 timetable_cell：MyBatis-Plus 会拼出 IN ()，MySQL 报 1064。
+     * 也不能把“没人参与判断”显示成空闲。
+     */
+    @Test
+    void allExcludedTeachersSkipCellQueryAndReturnUnavailableSlots() {
+        teacherExists(7L, "张三");
+        mapped(7L, "张三");
+        when(importTeachers.selectList(any())).thenReturn(List.of());
+        when(batches.selectList(any())).thenReturn(List.of(batch(1L, "2026-2027-1")));
+
+        CommonFreeResponse response = service.query("2026-2027-1", 5, null, List.of(7L));
+
+        assertThat(response.slots()).hasSize(42);
+        assertThat(response.slots()).allSatisfy(slot -> {
+            assertThat(slot.free()).isFalse();
+            assertThat(slot.occupancies()).isEmpty();
+        });
+        assertThat(response.excludedTeachers())
+                .extracting(entry -> entry.reason())
+                .containsExactly("ABSENT_FROM_IMPORT");
+        Mockito.verify(cells, Mockito.never()).selectList(any());
+    }
+
+    /**
+     * 专业下没有任何教师：ids 为空，同样不能拿空集合去查 teacher_profile / timetable_cell。
+     */
+    @Test
+    void majorWithoutTeachersSkipsQueries() {
+        Major major = new Major();
+        major.setId(3L);
+        major.setName("软件工程");
+        when(majors.selectById(3L)).thenReturn(major);
+        when(teacherMajors.selectList(any())).thenReturn(List.of());
+        when(batches.selectList(any())).thenReturn(List.of(batch(1L, "2026-2027-1")));
+
+        CommonFreeResponse response = service.query("2026-2027-1", 5, 3L, null);
+
+        assertThat(response.excludedTeachers()).isEmpty();
+        assertThat(response.slots()).hasSize(42);
+        assertThat(response.slots()).allSatisfy(slot -> assertThat(slot.free()).isFalse());
+        Mockito.verify(teachers, Mockito.never()).selectBatchIds(any());
+        Mockito.verify(cells, Mockito.never()).selectList(any());
+    }
+
+    /**
      * 有导入记录但没有单元格 → 参与判断，该教师算空闲。
      * 这是“整学期无课”与“未出现在导入中”的关键区别。
      */

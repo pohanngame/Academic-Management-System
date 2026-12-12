@@ -11,6 +11,7 @@ import {
   listBibtexTasks,
   updateBibtexItem
 } from '../../services/bibtexImports'
+import { statusTone } from '../../utils/statusTone'
 
 const loading = ref(false)
 const importing = ref(false)
@@ -178,23 +179,6 @@ async function confirmImport(forceDuplicates = false) {
   }
 }
 
-function statusType(status) {
-  if (status === 'PARSED') {
-    return 'success'
-  }
-  if (status === 'FAILED') {
-    return 'danger'
-  }
-  if (status === 'IMPORTED') {
-    return 'primary'
-  }
-  return 'info'
-}
-
-function duplicateType(item) {
-  return item.duplicateStatus === 'POSSIBLE' ? 'warning' : 'info'
-}
-
 onMounted(loadTasks)
 </script>
 
@@ -243,7 +227,11 @@ onMounted(loadTasks)
         <el-table-column prop="id" label="ID" width="90" />
         <el-table-column prop="sourceType" label="来源" width="100" />
         <el-table-column prop="fileName" label="文件名" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="status" label="状态" width="110" />
+        <el-table-column prop="status" label="状态" width="110">
+          <template #default="{ row }">
+            <span class="pill" :class="'pill-' + statusTone(row.status)">{{ row.status }}</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="totalCount" label="总数" width="80" />
         <el-table-column prop="successCount" label="可导入" width="90" />
         <el-table-column prop="failedCount" label="失败" width="80" />
@@ -289,12 +277,12 @@ onMounted(loadTasks)
         <el-table-column type="selection" width="46" :selectable="(row) => row.status === 'PARSED'" />
         <el-table-column prop="status" label="状态" width="105">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
+            <span class="pill" :class="'pill-' + statusTone(row.status)">{{ row.status }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="duplicateStatus" label="重复" width="105">
           <template #default="{ row }">
-            <el-tag :type="duplicateType(row)">{{ row.duplicateStatus }}</el-tag>
+            <span class="pill" :class="'pill-' + statusTone(row.duplicateStatus)">{{ row.duplicateStatus }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="title" label="标题" min-width="220" show-overflow-tooltip />
@@ -375,14 +363,6 @@ onMounted(loadTasks)
 </template>
 
 <style scoped>
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header,
 .section-header {
   display: flex;
   justify-content: space-between;
@@ -391,14 +371,8 @@ onMounted(loadTasks)
   margin-bottom: 20px;
 }
 
-h2,
 h3 {
   margin: 0 0 8px;
-}
-
-p {
-  margin: 0;
-  color: #6b7280;
 }
 
 .import-grid {
@@ -410,10 +384,10 @@ p {
 
 .import-box,
 .content-section {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 20px;
-  background: #fbfcfe;
+  background: var(--surface-subtle);
 }
 
 .import-box .el-button {
@@ -421,7 +395,7 @@ p {
 }
 
 .upload-text {
-  color: #4b5563;
+  color: var(--text-body);
   padding: 26px 0;
 }
 
@@ -437,13 +411,12 @@ p {
   gap: 0 16px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .import-grid,
   .form-grid {
     grid-template-columns: 1fr;
   }
 
-  .page-header,
   .section-header {
     flex-direction: column;
   }

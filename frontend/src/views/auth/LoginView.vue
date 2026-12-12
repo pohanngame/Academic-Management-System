@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
+import AuthShell from '../../layouts/AuthShell.vue'
 import { useAuthStore } from '../../stores/auth'
 import { safePostLoginTarget } from '../../router/roleNavigation'
 
@@ -30,55 +31,21 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <main class="auth-page">
-    <section class="auth-panel">
-      <h1>登录</h1>
-      <el-form label-position="top" @submit.prevent>
-        <el-form-item label="用户名或邮箱">
-          <el-input v-model="form.usernameOrEmail" autocomplete="username" />
-        </el-form-item>
-        <el-form-item label="密码">
-          <el-input v-model="form.password" type="password" autocomplete="current-password" show-password />
-        </el-form-item>
-        <el-button type="primary" :loading="loading" class="submit-button" @click="handleSubmit">
-          登录
-        </el-button>
-      </el-form>
-      <p class="switch">
-        还没有账号？
-        <router-link to="/register">去注册</router-link>
-      </p>
-    </section>
-  </main>
+  <AuthShell title="登录" subtitle="用用户名或邮箱登录，继续维护你的档案与公开主页。">
+    <el-form label-position="top" @submit.prevent="handleSubmit">
+      <el-form-item label="用户名或邮箱">
+        <el-input v-model="form.usernameOrEmail" autocomplete="username" placeholder="请输入用户名或邮箱" />
+      </el-form-item>
+      <el-form-item label="密码">
+        <el-input v-model="form.password" type="password" autocomplete="current-password" show-password placeholder="请输入密码" />
+      </el-form-item>
+      <el-button native-type="submit" type="primary" :loading="loading" :disabled="loading" class="submit-button">
+        登录
+      </el-button>
+    </el-form>
+
+    <template #foot>
+      还没有账号？<router-link to="/register">去注册</router-link>
+    </template>
+  </AuthShell>
 </template>
-
-<style scoped>
-.auth-page {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-
-.auth-panel {
-  width: min(420px, 100%);
-  padding: 32px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-h1 {
-  margin: 0 0 24px;
-  font-size: 26px;
-}
-
-.submit-button {
-  width: 100%;
-}
-
-.switch {
-  margin: 18px 0 0;
-  color: #6b7280;
-}
-</style>

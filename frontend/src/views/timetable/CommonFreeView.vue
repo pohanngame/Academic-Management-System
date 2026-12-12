@@ -95,7 +95,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="common-free">
+  <section class="page-panel common-free">
     <h2>公共空闲查询</h2>
     <p class="hint">
       所选教师在该学期、该周、该天、该节次组都没有课时才算空闲。需要先完成一次课表同步。
@@ -174,15 +174,15 @@ onMounted(load)
         </el-table>
       </section>
     </template>
-  </div>
+  </section>
 </template>
 
 <style scoped>
 .common-free {
-  padding: 16px;
+  max-width: var(--content-max);
 }
 .hint {
-  color: #6b7280;
+  color: var(--text-muted);
   margin-bottom: 16px;
 }
 .query-form {
@@ -200,16 +200,19 @@ onMounted(load)
   font-size: 13px;
   line-height: 1.4;
 }
+
+/* 只有"空闲"值得上色：它是用户要来找的东西，有课和没数据都只是背景信息。
+   三档强度是 白(有课) → 灰(无数据) → 青瓷描边(空闲)，避免整张表被色块填满。 */
 .cell.is-free {
-  background: #ecfdf5;
-  color: #047857;
+  background: var(--celadon-soft);
+  color: var(--celadon);
+  box-shadow: inset 0 0 0 1px var(--celadon-border);
 }
 .cell.is-busy {
-  background: #fef2f2;
-  color: #b91c1c;
+  color: var(--text-body);
 }
 .cell.is-unknown {
-  background: #f3f4f6;
-  color: #6b7280;
+  background: var(--surface-muted);
+  color: var(--text-muted);
 }
 </style>

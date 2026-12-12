@@ -28,6 +28,14 @@ import {
   listFiles,
   uploadFile
 } from '../../services/files'
+import { statusTone, visibilityTone } from '../../utils/statusTone'
+
+/* 评级列只在这三种取值上有话说；色调由 statusTone 决定，文案留在这里 */
+const metricStatusLabels = {
+  MANUAL: 'JCR 人工填写',
+  USER_CONFIRMED: '非官方参考已确认',
+  SUGGESTED: '非官方参考待确认'
+}
 
 const route = useRoute()
 const loading = ref(false)
@@ -50,6 +58,8 @@ const selectedVenueName = ref('')
 const selectedVenueType = ref('')
 const selectedRows = ref([])
 const achievementTableRef = ref()
+const page = ref(1)
+const pageSize = ref(20)
 const batchWorking = ref(false)
 const reorderWorking = ref(false)
 const deletingIds = ref(new Set())
@@ -60,6 +70,11 @@ const quickOcrTask = ref(null)
 const quickOcrForm = reactive({ certificateName: '', certificateType: '', issuingAuthority: '', issueDate: '', description: '', competitionCategory: 'SECOND_CLASS' })
 let venueSearchTimer
 const reorderSupported = computed(() => canReorderRecordCount(records.value.length))
+const totalPages = computed(() => Math.max(1, Math.ceil(records.value.length / pageSize.value)))
+const pagedRecords = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return records.value.slice(start, start + pageSize.value)
+})
 
 const configs = {
   projects: {
@@ -319,6 +334,7 @@ async function loadRecords() {
       getResourcePolicies(accessResourceTypes[recordType.value])
     ])
     records.value = recordList
+    if (page.value > totalPages.value) page.value = totalPages.value
     policies.value = Object.fromEntries(policyList.map((item) => [item.resourceId, item]))
   } catch (error) {
     ElMessage.error(error.response?.data?.message || `加载${config.value.title}失败`)
@@ -413,6 +429,10 @@ async function moveRecord(row, direction) {
 }
 
 function onSelectionChange(rows) { selectedRows.value = rows }
+
+function rowGlobalIndex(index) {
+  return (page.value - 1) * pageSize.value + index
+}
 
 function clearSelection() {
   achievementTableRef.value?.clearSelection()
@@ -585,7 +605,12 @@ function fieldValue(row, key) {
 watch(recordType, () => {
   resetForm()
   attachments.value = []
+  page.value = 1
   loadRecords()
+})
+
+watch(pageSize, () => {
+  if (page.value > totalPages.value) page.value = totalPages.value
 })
 
 watch(() => [recordType.value, form.publicationName, form.venueType], () => {
@@ -639,7 +664,7 @@ onMounted(() => {
         <el-option label="开启" :value="true" /><el-option label="关闭" :value="false" />
       </el-select>
       <el-button :disabled="!selectedRows.length" :loading="batchWorking" @click="applyBatch">批量修改</el-button>
-      <el-button type="danger" :disabled="!selectedRows.length" :loading="batchWorking" @click="deleteBatch">批量删除</el-button>
+      <el-button type="danger" plain :disabled="!selectedRows.length" :loading="batchWorking" @click="deleteBatch">批量删除</el-button>
       <el-button :disabled="!selectedRows.length" @click="clearSelection">清空选择</el-button>
     </div>
 
@@ -652,9 +677,9 @@ onMounted(() => {
       class="reorder-limit-alert"
     />
 
-    <el-table ref="achievementTableRef" class="achievement-table" v-loading="loading" :data="records" border @selection-change="onSelectionChange">
-      <el-table-column type="selection" width="48" :selectable="(row) => selectedRows.some((item) => item.id === row.id) || selectedRows.length < 100" />
-      <el-table-column type="index" label="序号" width="70" :index="(index) => index + 1" />
+    <el-table ref="achievementTableRef" class="achievement-table" v-loading="loading" :data="pagedRecords" row-key="id" border @selection-change="onSelectionChange">
+      <el-table-column type="selection" width="48" reserve-selection :selectable="(row) => selectedRows.some((item) => item.id === row.id) || selectedRows.length < 100" />
+      <el-table-column type="index" label="序号" width="70" :index="(index) => (page - 1) * pageSize + index + 1" />
       <el-table-column
         v-for="column in config.columns"
         :key="column"
@@ -665,19 +690,21 @@ onMounted(() => {
       </el-table-column>
       <el-table-column v-if="recordType === 'papers'" label="评级状态" min-width="150">
         <template #default="{ row }">
-          <el-tag v-if="row.ccfConfirmedAt" type="success">
-            {{ row.ccfSource === 'MANUAL_USER_ENTRY' ? 'CCF 人工填写' : 'CCF 用户确认' }}
-          </el-tag>
-          <el-tag v-if="row.metricStatus === 'MANUAL'" type="warning">JCR 人工填写</el-tag>
-          <el-tag v-else-if="row.metricStatus === 'USER_CONFIRMED'" type="success">非官方参考已确认</el-tag>
-          <el-tag v-else-if="row.metricStatus === 'SUGGESTED'" type="info">非官方参考待确认</el-tag>
+          <div class="pill-group">
+            <span v-if="row.ccfConfirmedAt" class="pill" :class="'pill-' + statusTone(row.ccfSource === 'MANUAL_USER_ENTRY' ? 'MANUAL' : 'USER_CONFIRMED')">
+              {{ row.ccfSource === 'MANUAL_USER_ENTRY' ? 'CCF 人工填写' : 'CCF 用户确认' }}
+            </span>
+            <span v-if="row.metricStatus" class="pill" :class="'pill-' + statusTone(row.metricStatus)">
+              {{ metricStatusLabels[row.metricStatus] || row.metricStatus }}
+            </span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="公开" width="90">
         <template #default="{ row }">
-          <el-tag :type="row.isPublic ? 'success' : 'info'">
+          <span class="pill" :class="'pill-' + visibilityTone(row.isPublic)">
             {{ row.isPublic ? '公开' : '隐藏' }}
-          </el-tag>
+          </span>
         </template>
       </el-table-column>
       <el-table-column label="内部访问" min-width="250">
@@ -691,13 +718,24 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="操作" width="270" fixed="right">
         <template #default="{ row, $index }">
-          <el-button link :disabled="!reorderSupported || $index === 0 || reorderWorking" @click="moveRecord(row, -1)">上移</el-button>
-          <el-button link :disabled="!reorderSupported || $index === records.length - 1 || reorderWorking" @click="moveRecord(row, 1)">下移</el-button>
+          <el-button link :disabled="!reorderSupported || rowGlobalIndex($index) === 0 || reorderWorking" @click="moveRecord(row, -1)">上移</el-button>
+          <el-button link :disabled="!reorderSupported || rowGlobalIndex($index) === records.length - 1 || reorderWorking" @click="moveRecord(row, 1)">下移</el-button>
           <el-button link type="primary" @click="openEditDrawer(row)">编辑</el-button>
           <el-button link type="danger" :loading="deletingIds.has(row.id)" @click="removeRecord(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <div v-if="records.length" class="list-pagination">
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :total="records.length"
+        :page-sizes="[20, 50, 100]"
+        layout="total, sizes, prev, pager, next"
+        background
+      />
+    </div>
 
     <el-drawer
       v-model="drawerVisible"
@@ -917,20 +955,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
 .achievement-table :deep(.cell) {
   white-space: normal;
   overflow: visible;
@@ -946,14 +970,15 @@ onMounted(() => {
 .policy-switches { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .rating-panel { display: grid; gap: 12px; margin: 12px 0 20px; }
 .venue-matches { display: grid; gap: 8px; min-height: 24px; }
-.venue-match { display: flex; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 6px; }
-.venue-match span { display: block; margin-top: 4px; color: #6b7280; font-size: 13px; }
+.venue-match { display: flex; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
+.venue-match span { display: block; margin-top: 4px; color: var(--text-muted); font-size: 13px; }
 .metric-suggestion-button { justify-self: start; }
 .manual-ccf-grid { display: grid; grid-template-columns: 130px 130px 1fr; gap: 10px; align-items: center; }
 .manual-ccf-grid .el-checkbox { grid-column: 1 / -1; }
 .bulk-preview-table { margin: 14px 0; }
 .batch-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .reorder-limit-alert { margin-bottom: 14px; }
+.list-pagination { display: flex; justify-content: flex-end; margin-top: 16px; }
 .batch-toolbar .el-select { width: 130px; }
 .quick-ocr-form { margin-top: 16px; }
 
@@ -964,7 +989,7 @@ h2 {
 
 p {
   margin: 0;
-  color: #6b7280;
+  color: var(--text-muted);
 }
 
 .form-row {
@@ -991,7 +1016,6 @@ p {
 }
 
 @media (max-width: 720px) {
-  .page-header,
   .form-row,
   .attachment-header {
     flex-direction: column;

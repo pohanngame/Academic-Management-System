@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { createBlock, deleteBlock, listBlock, updateBlock } from '../../services/profileBlocks'
 import { getResourcePolicies, updateResourcePolicies } from '../../services/access'
+import { visibilityTone } from '../../utils/statusTone'
 
 const route = useRoute()
 const loading = ref(false)
@@ -206,9 +207,9 @@ onMounted(() => {
       />
       <el-table-column label="公开" width="90">
         <template #default="{ row }">
-          <el-tag :type="row.isPublic ? 'success' : 'info'">
+          <span class="pill" :class="'pill-' + visibilityTone(row.isPublic)">
             {{ row.isPublic ? '公开' : '隐藏' }}
-          </el-tag>
+          </span>
         </template>
       </el-table-column>
       <el-table-column label="内部访问" min-width="250">
@@ -275,30 +276,6 @@ onMounted(() => {
   align-items: flex-start;
   gap: 4px;
 }
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
-h2 {
-  margin: 0 0 8px;
-  font-size: 22px;
-}
-
-p {
-  margin: 0;
-  color: #6b7280;
-}
-
 .form-row {
   display: flex;
   gap: 24px;
@@ -306,7 +283,6 @@ p {
 }
 
 @media (max-width: 720px) {
-  .page-header,
   .form-row {
     flex-direction: column;
     align-items: stretch;

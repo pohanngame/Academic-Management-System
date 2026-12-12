@@ -46,3 +46,8 @@ restore-safety/
 
 # Docker
 docker/mysql/
+
+# Agent workspace, local planning notes and binary deliverables
+.workbuddy/
+plans/
+docs/*.docx

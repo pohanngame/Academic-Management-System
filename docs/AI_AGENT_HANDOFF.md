@@ -1,5 +1,140 @@
 # AI Agent 交接
 
+## 2026-12-10 前端第 3 组（二）：权限开关即时保存、分页写法收敛、首页与工作台重写，并热更新进 Docker
+
+### 本次已落地
+
+- `AccessManagementView.vue`「我的附件权限」：去掉“先勾选、再点保存”的两段式操作，改为每个开关改动即写入（`savePolicy(row, field, value)`），单字段保存中禁用该开关并把状态列显示「保存中…」，成功后显示「已保存」，失败回滚开关并提示「保存附件权限失败，开关已还原」。删除了 `saveAttachmentPolicies` / `selectAttachmentPolicies` / `selectedAttachmentPolicies` 与整行选择列。同时把该表 `businessType` 由原始枚举改为中文（论文成果/专利/证书）。
+- 分页写法收敛：`AccessManagementView` 8 处、`AdminView` 审计 1 处由 `:current-page` + `@current-change` 改为 `v-model:current-page`（EP 2.9 的唯一合法写法），`AdminView` 新增 `auditPage` 独立状态，避免接口返回替换对象后丢页码。
+- `HomeView.vue` 重写：原「公开入口占位」页改为真实落地页（深藏青 `#0f3a5f` + 金 `#c9a227`，与 `PublicProfileView` 同一视觉语言），含定位说明、登录/注册入口、6 项已上线能力、公开简介与账号规则说明。
+- `DashboardHomeView.vue` 重写：问候 + 日期 + 角色；读取 11 项档案（基本资料 + 5 个分块 + 5 类成果）算「已填写 N / 11 项」进度与未填项直达链接（单条失败记为「暂未读取」，不伪造为未填）；公开简介开关状态与跳转；8 个常用入口。
+- Docker 热更新：`vite build` → `docker cp` 覆盖 `xu-shu-xitong-frontend-1:/usr/share/nginx/html` → `nginx -s reload`。**未重建镜像、未重启容器**。容器内旧版本已备份到 `/tmp/html-backup.tgz`，回滚：`docker exec ... sh -c 'rm -rf /usr/share/nginx/html/* && tar -xzf /tmp/html-backup.tgz -C /usr/share/nginx/html'`。
+
+### 验证证据
+
+- 前端 55 项测试全绿；`vite build` 通过（101 个产物文件，JS 920 kB / CSS 270 kB）。
+- 单次开关点击只发一次 `PUT /api/access/policies`，载荷为 `{resourceType:'FILE_ATTACHMENT', resourceId, viewAllowed, downloadAllowed, aiUseAllowed}`（用桩服务记录写入验证：点击前后写入数 3→4）。
+- 失败路径（桩服务返回 500）：开关先变更后被还原为原值，弹出「保存附件权限失败，开关已还原」，状态列不显示「已保存」。
+- 分页：`/dashboard/access` 6 个 Tab 逐个切换，每页均渲染出 1094px 宽分页控件；`/dashboard/admin` 用户/审计两个 Tab 各渲染 1152px 控件；控制台 `[ElPagination] 已废弃用法` 告警**已消失**。
+- 14 条路由（含 404）在 1440px 下 `scrollWidth === clientWidth`，控制台无 error/warning；390px 下工作台与授权页同样无横向溢出（面板宽 302）。
+- 容器内实测：`/` 与 `/healthz` 均 200，`index.html` 引用新 bundle `assets/index-B74HkVaL.js`，静态资源 200，`/api/auth/me` 返回后端真实 401，说明 nginx 与后端代理正常。
+
+### 遗留/已知问题
+
+- 移动端侧边栏不收起（390px 下内容区仅 302px，菜单文字被裁成单字），属既有布局问题，本次未动。
+- 工作台每次进入会并发 11 个 GET（列表接口无分页参数），数据量小可接受；若后续做服务端分页，可换成聚合接口。
+- 首页/工作台的字体仍为系统栈，未自托管字体。
+- 热更新只改容器内文件，`docker compose up --build` 重建容器会回到镜像内旧版本，届时需同步提交源码后重建。
+
+## 2026-12-10 前端第 3 组（一）：首屏瘦身——路由懒加载 + Element Plus 按需引入
+
+### 本次已落地
+
+- `vite.config.js`：接入 `unplugin-auto-import` + `unplugin-vue-components`（`ElementPlusResolver`，`dts: false`），保留原 `server.proxy`。
+- `router/index.js`：18 个视图与 `DashboardLayout` 全部改为 `() => import(...)` 常量，路由表本身一字未改。
+- `main.js`：删除 `app.use(ElementPlus)` 与 `element-plus/dist/index.css`；改为显式引入 `message`、`message-box`、`loading` 三个服务式/指令样式，并用 `app.use(ElLoading)` 注册 `v-loading`（11 个文件依赖该指令，按需引入不会自动注册）。
+- `App.vue`：用 `<el-config-provider :locale="zhCn">` 承载中文 locale（原先由 `app.use(ElementPlus, { locale })` 提供）。
+- `ExportConfigView.vue`：`el-radio-button` 的 `label` 改为 `value`，与项目内其余 10 处写法一致，消掉 EP 2.9 的 label 废弃告警。
+- 新增构建期依赖：`unplugin-auto-import@^21.1.0`、`unplugin-vue-components@^32.1.0`（均在 devDependencies，`package-lock.json` 同步更新）。
+
+### 体积与加载实测（gzip，本地静态服务器 + CDP `transferSize`）
+
+| 指标 | 改动前 | 改动后 |
+| :--- | :--- | :--- |
+| 入口 JS chunk | 1,296 kB（单文件，1726 模块） | 208 kB |
+| 全部 JS 合计 | 1,296 kB | 912 kB |
+| 全部 CSS 合计 | 378 kB | 265 kB |
+| 登录页实际下载 | ≈469 kB（JS 417 + CSS 52） | **130 kB**（7 个文件） |
+| 成果列表页实际下载 | ≈469 kB | **305 kB**（50 个文件） |
+| 构建耗时 | ≈20 s | ≈10 s |
+
+### 验证证据
+
+- 前端 55 项测试全绿；`vite build` 通过（98 个 chunk）。
+- `vite dev` 启动正常（1.5 s ready，根路径 200），且 `LoginView` 模块内已注入 `element-plus/es/components/form/style/css`，证明开发态按需生效。
+- 逐页实测 11 个路由均正常渲染、控制台无未解析组件/指令告警；`el-input` 高度 30px、表格单元格边框 1px、`el-message` 背景 `rgb(253,246,236)`/圆角 4px，说明按需样式完整；分页显示「共 45 条 20条/页 1 2 3」，locale 仍生效。
+
+### 遗留/已知问题
+
+- 管理页出现 `[ElPagination] 你使用了一些已被废弃的用法` 告警。已用 `git stash` 在改动前产物上复现同一条告警（当时为英文 `Deprecated usages detected`），**属既有写法问题，与按需引入无关**；两个分页控件渲染正常（「共 0 条」）。根因是 `AdminView` / `AccessManagementView` 里 `:current-page` 与监听器搭配不符合 EP 2.9 的合法性判定。
+- 首屏请求数上升（登录 2→7，成果页 2→50）。HTTP/2 下影响可忽略，HTTP/1.1 部署需注意。
+- `ElMessage` / `ElMessageBox` 仍从 `element-plus` 根入口显式 import：生产构建能 tree-shake（入口 208 kB 已含 Vue+Router+Pinia），但**开发态会拉取整个 es 入口**，dev 首屏较慢。后续可改为从 `element-plus/es/components/message/index` 深路径导入。
+- 未配置 `manualChunks`，`el-date-picker`(90 kB)、`el-table-column`(79 kB) 等公共块按访问路径拆分。
+- `dayjs` 与 `sortablejs` 仍是未使用依赖（`package.json` 中存在但源码无引用）。
+
+### 下一步待办
+
+- 第 3 组剩余项：权限开关改行内即时保存、管理员列表分页写法收敛、首页/工作台重写。
+
+## 2026-12-10 前端第 2 组：locale、壳体收敛、令牌、分页
+
+### 本次已落地
+
+- `main.js` 接入 `element-plus/es/locale/lang/zh-cn`，分页、空状态等组件文案转为中文（实测分页显示「共 45 条 20条/页」）。
+- `main.css` 建立设计令牌：表面/文本/边框/链接 9 个颜色变量、`--content-max: 1200px`、`--radius`、间距 `--space-2..7`；字体栈由 `Arial` 优先改为 `"Segoe UI", "Microsoft YaHei", "PingFang SC"`，中英文基线对齐。
+- 后台壳体上收到 `main.css`，8 个视图里重复的 `.page-panel` / `.page-header` / `h2` / `p` 规则删除（`.page-panel` 原被复制 10 份）；标题层级统一为 22px/700、描述 `--text-muted`、页头 `gap 20 / margin-bottom 24`（此前 `AiSettingsView` 无下边距、`AccessManagementView` 与 `OrganizationView` 用的是无 class 的 `<header>`，标题字号 24px、段落带默认外边距，均不一致）。
+- 断点从 9 种（420/480/560/720/760/860/900/960/1200）收敛为 3 个语义档：1200 内容宽度、900 平板、720 手机；`860/960 → 900`、`760 → 720`、`480 → 720`，各视图媒体查询里的 `.page-header` 规则由全局接管。
+- 硬编码色值从 108 处降到 24 处，剩余均为公开主页专属（`#0f3a5f`/`#c9a227`）、语义红（`#b91c1c`/`#dc2626`）与浅色底纹。
+- `AcademicRecordListView.vue` 增加前端分页：页大小 20/50/100，`row-key="id"` + `reserve-selection` 保持跨页选择，序号按全局偏移计算，上移/下移的边界判断改用全局索引，删除/筛选后页码自动回夹。
+- 验证证据：55 项测试全绿、`vite build` 通过；CDP 实测 45 条数据下首页渲染 20 行（序号 1–20），翻到第 2 页为 21–40，选中的行跨页保持（工具栏仍显示「已选择 1 条」）；7 个后台页在 390px 下 `scrollWidth === clientWidth`、页头竖排、`padding 20px 16px`；1440px 下 `.page-panel` 宽 1200 居中；800px 下页头 `flex-wrap` 折行不溢出；四页页头计算样式完全一致。
+
+### 遗留/已知问题
+
+- 分页是**前端切片**，不是服务端分页：`GET /api/teacher/{papers|patents|...}` 仍返回全量数组，首屏网络体积不变，只解决了 DOM 渲染量。要真正减少传输需后端加分页参数，属架构改动，本次未做。
+- 389px 窄屏下 `el-table` 只剩 `fixed="right"` 的操作列可见（数据列被横向滚动挤出），且侧边栏未在移动端收起，内容区仅 266px。均为既有问题，第 3 组处理。
+- 首屏单包仍 1.29 MB（JS）/378 kB（CSS），视图未懒加载、Element Plus 未按需引入。
+- `DashboardHomeView` 内容宽度仍是 960px，与壳体 1200px 不一致，等待首页/工作台重写时一并处理。
+
+### 下一步待办
+
+- 第 3 组：视图懒加载 + Element Plus 按需引入（首屏瘦身）、权限开关行内即时保存、首页与工作台重写。
+
+## 2026-12-10 前端第 1 组缺陷修复
+
+### 本次已落地
+
+- 纯前端改动，未触碰后端、数据契约与分层架构：
+  - `LoginView.vue`：表单补 `@submit.prevent="handleSubmit"`，按钮改 `native-type="submit"` 并加 `:disabled="loading"`，回车可提交且防重复提交。
+  - 新增 `NotFoundView.vue` 与 `/:pathMatch(.*)*` 兜底路由，未知路径不再白屏，提供返回首页/工作台与返回上一页。
+  - `DashboardLayout.vue`：补 `Connection` 图标导入，侧边栏「课表教师映射」恢复图标。
+  - `AdminView.vue` / `OcrTaskView.vue`：角色、用户状态、OCR 目标/识别方式/任务与结果状态改为中文标签，传值不变，映射依据后端 `UserRole`、`UserStatus`、`OcrTargetType` 与 `OcrService` 常量。
+- 验证证据：前端 55 项测试全绿、`vite build` 通过；CDP 实测 390px 视口无横向溢出、回车提交落到 `/dashboard`、未知路径渲染 404、侧边栏 6 项菜单图标齐全、用户管理与 OCR 表格无英文枚举残留。
+
+### 遗留/已知问题
+
+- 首轮审查中“认证页移动端横向溢出”为误判：无头 Chrome 的 `--window-size` 存在最小视口限制，截图被裁切造成错觉。已还原 `LoginView.vue` / `RegisterView.vue` 的样式改动，保留原 `grid` 布局，避免无意义 diff。
+- Element Plus 未配置中文 locale，分页等组件显示英文（如 `Total 3`）。
+- 学术成果列表仍全量加载无分页；首屏单包约 1.29 MB 未拆包。
+
+### 下一步待办
+
+- 配置 Element Plus 中文 locale。
+- 进入第 2 组：`.page-panel` 收敛到 `main.css`、统一响应式断点、抽设计令牌、成果列表加分页。
+
+## 2026-12-08 本地与远程版本核对
+
+### 本次已落地
+
+- `git fetch origin` 成功。当前 `main` 为 `d883da2`，`origin/main` 为 `f8af1aa`；本地无独有提交，落后远端 4 个提交。
+- 远端这 4 个提交删除了 `.specs/`、`.agents/`、`TASK.md` 和 `AGENTS.md`。
+- 25 个未跟踪项是 2026-09-25 至 2026-10-02 的历史产物：9 月 25 日架构续接计划与 DGPT 登录/网络截图，9 月 29 日课表同步截图，9 月 30 日 SSO/课表页面快照、控制台日志及一次失败的 Python 探测，10 月 2 日课表公共空闲功能报告。
+- `probe-error.txt` 记录的失败原因是 `urllib_path` 未定义；页面与控制台记录反映当时在检查 DGPT 登录和教师课表页面。
+- 远端与本地业务代码、Docker、脚本和环境示例没有差异。前端 55 项测试、前端构建、备份校验脚本 19 项测试及 Compose 配置校验通过；前端构建有依赖注释和 bundle 体积警告，Compose 校验有本机 Docker 配置读取警告。
+
+### 遗留/已知问题
+
+- 工作区仍保留上述未跟踪历史产物。临时日志、截图、旧计划和探测错误已确认可清理，但删除命令三次被自动审批超时拦截（含用户明确确认后的重试），实际未删除；10 月 2 日功能验收报告保留。
+- 后端定向测试未完成：在线依赖下载被网络权限拦截，离线编译又无法读取本机 `batik-svg-dom-1.17.jar`。Docker Engine 访问被拒，提升权限检查也因自动审批超时，未能验证镜像构建和运行健康状态。尚未在目标服务器做部署验收；仓库无 GitHub Actions 工作流。
+- `docs/timetable-common-free.md` 仍写着 AI 课表占用功能未接入查询条件，与后续交接中任务 6 已落地的记录不一致。
+- Linux 部署说明只提到 schema 15、16，未记录当前已落地的 V17、V18 课表迁移。
+- 远端分支缺少 `.specs/`、`.agents/`、`TASK.md` 和 `AGENTS.md`。本次核对已更新本文件，当前工作区因此有一项文档修改。
+- 本地 Git 对象库另有一条 2026-09-30 的悬空提交记录，含疑似口令文本，当前本地/远程分支均未引用；如对应凭据仍有效，应更换。
+
+### 下一步待办
+
+- 完成临时产物清理审批后，复核保留报告和交接文档；补齐后端与 Docker 验证，并统一 AI 课表功能文档。
+- 同步前先审查远端删除的项目契约与任务文件。
+
 ## 2026-10-15 上线前自验收
 
 ### 本次已落地
@@ -723,3 +858,282 @@ timetable 包仍无任何日志语句，Cookie 不入库、不进响应。
 ### 环境（已解除）
 
 此前 Docker Desktop 停止时无法实跑 Flyway。2026-09-27 已在运行中的库上迁移到 18 并核实表与旧数据仍在。依赖真实库的集成测试仍未重跑，不影响这次迁移。
+
+---
+
+## 前端外壳改造（2026-12-10）
+
+侧边栏 / 品牌区 / 移动端导航，涉及 3 个文件 + 1 个资产：
+
+- `src/layouts/DashboardLayout.vue`：外壳。品牌区、可拖拽分隔条、`el-drawer` 移动端抽屉。
+- `src/layouts/DashboardMenu.vue`：菜单本体。侧边栏与抽屉共用同一组件，避免两份 DOM 走样。
+  折叠态提示改用 `el-menu-item` 的 `#title` 插槽（Element Plus 只在存在该插槽时才渲染竖排 tooltip）。
+- `src/layouts/dashboardLayoutRules.js`：宽度的读写与夹取（`clampSidebarWidth`），纯函数，单测覆盖。
+- `public/brand/logo.svg`：**换 logo 只替换这个文件**。布局用 `import.meta.env.BASE_URL` 拼路径，无需改代码；
+  同一文件兼作 favicon（`index.html`）。收起态只显示该标识，悬停淡出换成右箭头提示可展开。
+
+宽度交互：默认 248px，范围 208–400（视口窄时按 42% 让位），`localStorage` 键 `academic_profile_sidebar_width`；
+拖动实时生效、松手才写盘；双击分隔条恢复 248；分隔条可聚焦，方向键 ±8（Shift ±32）、Home/End 到两端、Enter 折叠/展开。
+折叠态宽度固定 64，分隔条 `pointer-events: none`，不做拖拽。
+
+**坑**：Element Plus 折叠态会在菜单项里塞一层 `.el-menu-tooltip__trigger`，默认 `position: absolute; padding: 0 20px`。
+64px 轨道扣掉这 40px 内边距，图标会被顶出边界、只露半截——必须把该层 `padding: 0` 并 `justify-content: center`。
+`scrollbar-gutter: stable` 同样会吃掉轨道宽度，已移除，改为自绘滚动条（Windows 默认滚动条带箭头，与整体质感冲突）。
+
+移动端（≤720px）不再保留 64px 图标轨道，改用顶栏菜单按钮 + 抽屉，390px 视口下内容区从 302px 恢复到 378px。
+
+### 公开简介页对齐新外壳（2026-12-10）
+
+`src/views/public/PublicProfileView.vue` 只调版式，**配色未动**：页头仍是 `--ink-academic` 藏青满铺 + 4px `--gold-academic` 金边，
+各栏标题仍是金色竖线。改动集中在：
+
+- 刊头加"金线 + 学术档案"字标（排印，不用 20px 位图标识——墨底标识压在藏青上会糊成一团）。
+- 头像 140px + 白 3px / 金 1px 双层描边，姓名 36px，职称与院系用金色中点分隔，联系方式三列、标签 12px 半透明。
+- 内容卡片改为 `--border` + `--radius` + 极淡投影，栏目标题 18px 藏青，正文 15px / 行高 1.85。
+- 加页脚（标识 + 免责说明），空状态整屏居中（`margin: auto`）并带金色短线。
+- 滚动从 `html` 移到页面容器（`height: 100dvh; overflow-y: auto`），自绘 12px 细滚动条；≤860px 收窄到 6px。
+- 内容宽度 1120px，与后台 `--content-max: 1200px` 同一数量级；断点 860 / 480。
+
+`index.html` 的 `<title>` 同步为「学术档案」，favicon 仍是 `brand/logo.svg`。
+
+### 登录 / 注册 / 落地页（2026-12-10）
+
+- `src/layouts/AuthShell.vue`（新）：登录与注册共用外壳。左侧 42% 藏青板（品牌、标语、脚注三段 `space-between`），
+  右侧白底表单；只暴露 `title` / `subtitle` 与默认插槽、`#foot` 插槽。桌面 ≥980px 双栏，以下折成"顶部藏青条 + 表单"。
+- `views/auth/LoginView.vue`、`views/auth/RegisterView.vue`：只剩表单主体，样式全部收进 AuthShell。
+- `HomeView.vue`：`h1` 由系统全名改为「学术档案」（clamp 40–64px），`appName` 不再参与落地页；lede 17px、`max-width: 620px`。
+- `assets/main.css`：补 `::selection` 藏青底白字。
+
+**坑**（这次的三个）：
+1. **scoped + slot**：AuthShell 里写 `.submit-button` 不生效——插槽内容带的是页面组件的 scope id。必须 `:deep(.submit-button.el-button--primary)`，否则按钮退回 Element 默认样式（藏青小按钮）。
+2. **grid 行拉伸**：移动端 `grid-template-columns: 1fr` 后两行被 `stretch` 平均分配，藏青条与表单之间空出 141px。要显式 `grid-template-rows: auto 1fr`。
+3. **藏青底上的 logo**：垫白色底片反而糊成一团；去掉底片后墨块与板同色自然消失，只剩金脊与三条白线，干净。
+   侧栏与抽屉是白底，24px 直接放实心墨块即可，不需要底片。
+
+**标识用法（2026-12-10 定稿，`brand/logo.svg` 不再改）**：
+
+| 位置 | 尺寸 | 底色 | 处理 |
+| --- | --- | --- | --- |
+| 侧栏 / 移动抽屉 | 24px | 白 | 直接放，墨块自带对比 |
+| 公开页页脚 | 18px | 浅灰 | 同上 |
+| 登录 / 注册左板 | 30px | 藏青 | 不垫底片，`0 0 0 1px rgba(255,255,255,.16)` 勾方角 |
+| 公开页刊头 | 24px | 藏青 | 同上，边用 13%；原“金短线 + 字标”改为“标识 + 字标”，金短线撤掉（金脊已承担） |
+
+规则一句话：**浅底用实心墨块，藏青底用压印 + 1px 淡白边**。藏青底不加那圈边时，缩到 20px 左右会只剩几根散线，认不出是枚方印。
+
+表单细节：`--el-color-primary` 在面板作用域内覆盖为藏青（输入框 focus 边框与外圈）、按钮金色 `--gold-academic` + 藏青字、
+placeholder `#6b7b8a`（≥4.5:1）。左侧藏青板**没有**加金色竖分隔条——`impeccable detect` 判为 `side-tab` 反模式，
+改为底部署名线用 1px 金色。
+
+### 操作按钮配色（2026-12-10 晚）
+
+系统内部（工作台、列表、表单、抽屉）原本全是 Element 默认配色：主按钮 `#409eff` 亮蓝、危险按钮粉底白字、
+行内链接一片亮蓝，跟藏青金外壳没有任何关系。这轮在 `assets/main.css` 建立元件色板，**只改颜色，不改任何交互与结构**。
+
+- **主色 = 藏青 `#0f3a5f`**：`--el-color-primary` 及 light-3/5/7/8/9、dark-2 全套按混色公式重算，
+  开关、复选框、单选、标签页下划线、分页、输入框 focus 一并跟着变。
+- **语义色压暗**：danger `#b42318`、success `#157a4d`、warning `#a9761b`（向金靠）、info `#5b6b7f`，
+  每个的 light-3…9 / dark-2 同样重算。原来的 `#f56c6c`、`#67c23a`、`#e6a23c` 在白底上过亮，和墨蓝不在一个明度带。
+- **层级**：主按钮深底白字，hover **加深**（`#16496f`）而不是 Element 默认的变浅——深色主色变浅会像发灰的蓝；
+  破坏性操作在工具栏一律 **白底红边**（新增 `.is-plain`），只有确认动作才实心红。
+- **行内链接按钮**：hover 从"变浅"改成 **保持本色 + 下划线**（`text-underline-offset: 3px`）；
+  一列十几个"申请权限"时，变浅会被读成失效。
+- **金色不进操作区**：只留在品牌层（登录页 CTA、刊头、进度条外的强调）。系统里每页都闪金会廉价，
+  这也是登录页金色按钮与工作台藏青按钮看起来"不一样"的原因——一个在藏青板上，一个在白底上。
+- 圆角 `--el-border-radius-base: 6px`（卡片 8px），按钮字号 13px / 字重 500；抽屉与表格的滚动条改成细的藏青条。
+
+**坑**：
+1. **变量被顶掉**：按需引入的组件 CSS 可能晚于 `main.css` 加载，同特异性的 `:root` 会互相覆盖。
+   主题变量写在 `html:root` 里提高特异性，实测 `getComputedStyle` 拿到 `rgb(15,58,95)`。
+2. **禁用态盖过自定义**：`.el-button--danger.is-plain.is-disabled` 要单独写，且直接落 `background-color` 等属性，
+   只给 `--el-button-disabled-*` 变量会被 Element 更具体的规则吃掉（粉底就是这么回来的）。
+3. **改按钮别只改变量**：批量删除原本是 `type="danger"` 实心，禁用时 Element 给它一块浅粉底，比主按钮还抢眼。
+   改成 `type="danger" plain` 才走白底红边的分支。
+
+**已知未做**：`ElMessageBox.confirm` 的确认按钮走 `primary`（现藏青）。删除类确认里它应该是红，
+但要逐个调用处传 `confirmButtonClass`，共 17 处，留待统一处理。
+
+### 辅助色体系（2026-12-10 夜）
+
+**问题**：全站只有藏青 + 金 + 灰，颜色不承担任何信息，模块之间只能靠文字分辨。
+
+**色相关系**：金的色相 46°，藏青 208°，两者相差 162°，本来就接近互补——所以「再加一个互补色」没有空间，
+真正缺的是**冷邻**与**暖邻**。最终取四色，色相围成一圈：
+
+| 名称 | token | 色值 | 色相 | 用途 |
+| --- | --- | --- | --- | --- |
+| 墨 | `--ink-academic` | `#0f3a5f` | 208° | 主色：操作、标题、资料模块 |
+| 青瓷 | `--celadon` | `#2f7069` | 174° | 资料录入 / 工具模块 |
+| 金 | `--gold-academic` | `#c9a227` | 46° | 成果模块、完成态 |
+| 藕荷 | `--plum` | `#6b5175` | 283° | 课表 / 对外协作模块 |
+| 朱砂 | `--danger` | `#b42318` | 4° | 危险操作（原有） |
+
+对比度（白底）：青瓷 5.77、藕荷 6.86、墨 11.73，均可作正文色。**金只有 2.42:1**，
+只能做色块与描边；需要「金色文字」时用 `--gold-deep #8a6a14`（4.6:1）。
+
+**四处落地，都只表达「这是什么」，不做装饰**：
+
+1. **侧栏分组色点**：`DashboardMenu.vue` 给 `el-menu-item-group` 加 `class="grp grp-ink|gold|celadon|plum"`，
+   class 会透传到根 `li`；`DashboardLayout.vue` 无作用域样式块里用 `--grp-dot` 给标题前画一条 10×2px 短横。
+   折叠态标题整行隐藏，色点随之消失，不需要额外处理。
+2. **模块页顶边**：`moduleAccentFor(path)` 是纯函数（`dashboardLayoutRules.js`，含单测），
+   布局把结果作为 `--module-accent` 内联到 `el-main`，`main.css` 里
+   `.content .page-panel { border-top: 2px solid var(--module-accent, var(--border)) }`。
+   未登记的路径（工作台、系统管理）保持灰边。
+3. **常用入口图标**（`DashboardHomeView.vue`）：30px 圆角色块 + 16px 图标，四组「浅底 + 深字」；
+   金色块内用 `--gold-deep` 描字，对比度 4.6:1。比批量染整个按钮克制，也让八张卡片不再一模一样。
+4. **状态胶囊**：只给正向状态上色（`公开简介已开启` 青瓷浅底），未开启保持中性文字，避免两个色块对撞。
+
+**顺手统一**：`TimetableSyncView` / `CommonFreeView` 原本是裸 `div` 直接铺在灰底上，与其余页面的卡片壳不一致；
+改为 `section.page-panel`，课表两页才有卡片与藕荷色顶边。
+
+**边界**：公开简介页、登录/注册、落地页**没有动**。那三处是品牌层，藏青 + 金已经成立，
+进去加辅助色会稀释刊头。辅助色只在工作台内部承担「你在哪一科」。
+
+**验证**：工作台 1440/1024/390、论文 1440、导出 1440、教师资料 1440、课表 1440、折叠轨道、移动抽屉各截一遍；
+`getComputedStyle` 实测四条顶边依次为 `rgb(201,162,39)` / `rgb(47,112,105)` / `rgb(107,81,117)` / `rgb(15,58,95)`；
+折叠态分组标题 `display:none`、图标命中区仍 48×42；390 无横向溢出；console 干净；
+`impeccable detect` 为空；61 项单测全绿。
+
+## 状态胶囊统一（2026-12-10 晚）
+
+**问题**：状态标签散落在 7 个页面、各自挑 Element 语义色（success / warning / info / primary），
+同一件事在不同页面颜色不同；且 `el-tag` 的浅底饱和各不相同，一屏里能出现四五种灰蓝。
+OCR 结果状态 `DRAFT` 文案是「待确认」，颜色却走 success，语义与外观互相打架。
+
+**做法**：把「状态该是什么色」收敛成一张表，而不是逐处挑色。
+
+1. 新增 `frontend/src/utils/statusTone.js`，只导出三个函数：
+   `statusTone(status)`、`visibilityTone(isPublic)`、`configuredTone(isConfigured)`。
+   四种结论：`celadon` 已落定｜`amber` 需要人再动一下｜`slate` 中性事实｜`danger` 失败。
+   未登记的状态字面量一律落 `slate`，不猜；匹配时忽略大小写与首尾空格。
+2. `main.css` 新增 `.pill` 基底 + `-celadon / -amber / -slate / -danger` 四个修饰符，
+   用 `--pill-fg/bg/line` 三个局部变量切换，形制为全圆、19px 高、12px 字、1px 压印边。
+   同格两颗胶囊交给 `.pill-group`（flex + `gap: 4px 6px`），换行时按行距走，
+   不再用 `margin-left` 缩进第二颗。
+3. 六个页面改用 `<span class="pill" :class="'pill-' + statusTone(...)">`，
+   并删掉各自的 `statusType()/duplicateType()` 局部函数（共 4 处死代码）。
+   `DashboardHomeView` 原有局部 `.pill/.pill-on` 收归全局，只留 `margin-left` 与 `vertical-align`。
+
+**琥珀为什么偏橙（27°）**：金色是 46°，若琥珀也贴 46°，「金」就同时意味着强调与待确认，
+金色会失去「只给主操作」的独占性。取 `#9a4d12` 既保住「提醒」的暖，又与金拉开一档。
+
+**验证**：论文页四种状态全覆盖（待确认 / 已确认 / 人工填写 / 无评级 × 公开 / 隐藏），
+实测文字色 `rgb(154,77,18)` / `rgb(47,112,105)` / `rgb(85,100,122)`；
+对比度 青瓷 5.07 / 琥珀 5.35 / 灰蓝 5.31 / 朱砂 5.81，均 ≥ 4.5:1；
+导出页 11 颗「N 个字段」、AI 设置页「未配置」、公开/隐藏列均正常；console 干净；
+`impeccable detect` 为空；单测 61 → 67 项全绿（新增 6 项覆盖四个色调与容错）。
+
+**未做**：BibTeX 与 AI 生成两页的状态列仍显示原始枚举（`PARSED` / `SUCCEEDED`），
+只有颜色被统一了；要中文化需要另加 `statusLabels` 映射，属文案改动，未纳入本次。
+
+### 巡检补做（同一晚，第二轮）
+
+第一次替换漏了几处状态展示，巡检时补齐：
+
+1. `BibtexImportView` 的「导入任务」表状态列原本是裸文本（同页「候选条目」已是胶囊，一页两种写法）；
+   补成胶囊。
+2. `AccessManagementView` 的「我的申请」状态列（待审批 / 已批准 / 已拒绝 / 已取消）补成胶囊。
+3. `OrganizationView` 的「启用 / 停用」列补成胶囊（用 `configuredTone`）。
+4. `statusTone` 映射补齐 `APPROVED` / `AVAILABLE` / `UNAVAILABLE` / `REJECTED`；
+   并纠正一处判断：`CANCELLED` 从 danger 改为 slate —— 取消是关闭，不是失败。
+
+`AdminView` 的状态列是 `el-select`（可编辑），不是状态展示，未改；
+`AcademicRecordListView` 的批量预览表状态仍是裸枚举，取值域未知，留给后续。
+
+**两处"文案问题"的结论**（详见下一节）：
+`resourceTypeLabel` 其实不缺 `PROFILE` —— 后端 `ResourceType` 枚举里根本没有这个值，
+当时是自造的测试数据造出的假象，前端 10 个枚举已全覆盖；
+ISO 串未格式化是真的，已抽出 `utils/dateFormat.js` 修掉，并顺带修了管理页同类三处。
+
+## 灰阶收口、课表配色、日期文案（2026-12-10 夜）
+
+### 一、灰阶收口：41 个硬编码 hex → 0
+
+审计里"浅底次要文字并存四种灰、藏青底弱化白并存三档"的病根，是没人给这些灰起名字。
+这次把令牌补成体系，`.vue` 里一个 hex 都不剩（剩余的 `rgba()` 是渐变与描边的刻意透明叠加）。
+
+新增令牌（`main.css` `:root`）：
+
+| 组 | 令牌 | 值 | 用途 |
+|---|---|---|---|
+| 表面 | `--surface-muted` | `#f3f4f6` | 空态底、空图底 |
+| | `--surface-plate` | `#d8dee6` | 空头像占位板，比上者深一档，压藏青上不发白 |
+| | `--surface-hover` | `#f4f7fa` | 菜单/可点区块悬停 |
+| | `--surface-active` | `#e4ecf4` | 菜单选中项 |
+| 描边 | `--border-hairline` | `#eef1f5` | 列表内分隔，比 `--border` 更轻 |
+| | `--border-hover` | `#b9c4d1` | 输入框悬停描边 |
+| 藏青底 | `--on-ink` / `--on-ink-soft` / `--on-ink-muted` / `--on-ink-label` | 白 100% / 92% / 82% / 62% | 姓名标题 / 数据值 / 次要信息 / 字段名 |
+| 金色派 | `--gold-academic-active` / `-disabled` / `-focus` | `#bd961f` / `#e0cf92` / `#f0d98a` | 按下、禁用、焦点环 |
+| 墨色派 | `--ink-academic-hover` / `-active` | `#16496f` / `#0a2740` | 主按钮悬停/按下 |
+
+藏青底文字改用 alpha 而不是写死的浅蓝：刊头有金色径向渐变，半透明白会随底色自然过渡，
+写死的 `#eef4f9` 在渐变上会显出灰斑。实测 `--on-ink-label` 5.52:1、`-muted` 8.45:1、`-soft` 10.16:1。
+
+被合并掉的三个灰：`#5b6b7d`（表单标签）→ `--text-body`；`#6b7b8a`（占位符）→ `--text-muted`；
+`#8b95a5`（侧栏分组标题）→ `--text-muted`。最后一处顺带修了无障碍问题：
+分组标题原为 2.9:1，现 4.83:1，过 AA。
+
+同时把 Element 的 `--el-color-*` 主色与 `--el-text-color-*` 接回令牌（`var(--ink-academic)` 等），
+改主色不必再改两处。派生的 light-3…9 仍是字面值——那是一张算好的梯度表，不拆。
+
+### 二、课表页：Tailwind 薄荷绿/正红退场
+
+`CommonFreeView` 原是 `#ecfdf5/#047857` 与 `#fef2f2/#b91c1c`，亮度远高于全站压暗过的语义色，
+而这一页的顶边恰好是藕荷。改法不是把红绿换成令牌，而是重排三档强度：
+
+- 空闲：`--celadon-soft` 底 + `--celadon` 字 + 1px `--celadon-border` 内描边（5.07:1）
+- 有课：不着色，`--text-body` 字（7.56:1）
+- 不可用：`--surface-muted` 底 + `--text-muted` 字
+
+理由：用户来这一页只找一件事——哪格空。给"有课"上色等于把每格都喊成结论；
+红绿对撞在文字密集的课表格里还会读成"出错"。现在只有空闲是色块，一眼就能定位。
+
+### 三、日期不再吐 ISO 串
+
+新增 `utils/dateFormat.js`（`formatDate` / `formatDateTime`，空值统一 `-`），替换 8 处：
+授权页「希望到期时间」「到期时间」「时间」，管理页「注册时间」「上传时间」「自动过期时间」
+「审计时间」「CCF 导入时间」。原先 `2027-01-09T22:29:09` 直接上屏。
+
+⚠️ 更正上一节的判断：`resourceTypeLabel` **不缺** `PROFILE`。后端 `ResourceType` 只有 10 个值
+（外加 `FILE_ATTACHMENT`），前端已全覆盖；当时看到的英文 `PROFILE` 是我自己 `insert` 的测试数据
+造出的假象。教训：用自造数据审计之前，先确认该值在枚举里合法。
+
+### 验收
+
+68 项单测全绿；`impeccable detect` 为空；`.vue` 内 hex 计数 0；
+1440 复核落地页/登录/公开简介/工作台/论文/教师资料/导出/AI 生成/授权/管理页；
+课表页用真实数据（2026-2027-1 第 5 周，教师 231+456）跑出 7×6 网格；
+390 无横向溢出；console 干净。镜像已 `build + up -d` 固化，`docker diff` 静态目录为空；
+临时账号与样例数据全部删除（user / teacher_profile / role / request 计数均 0）。
+
+### 顺带发现（未修，属后端）
+
+空闲查询选中**没有课表数据**的教师时，接口返回 500 `Internal server error`；选 231/456 正常。
+应在服务端把"该教师无导入记录"降级成 `missingImport` 提示，而不是抛异常。
+
+## 空闲查询 500 修复（2026-12-11）
+
+上面那条"顺带发现"已定位并修掉，改动只在 `TimetableCommonFreeService` 的两处空集合前置判断：
+
+- `classify(...)` 之后若 `teacherIds` 为空（所选教师全被 `NO_TIMETABLE_MAPPING` /
+  `ABSENT_FROM_IMPORT` 排除），直接返回 `unavailableSlots()` + `excluded`。
+- `loadProfiles(...)` 在 `ids` 为空时直接返回空映射（专业下没有任何教师时会走到）。
+
+根因不是业务判断，而是把空集合交给 MyBatis-Plus：`.in(column, emptyList)` 与
+`selectBatchIds(emptySet)` 都会拼出 `IN ()`，MySQL 8.4 报 `1064`，最终表现成 500。
+已用 `select ... where teacher_id in ()` 在库上复现过这条语法错。
+
+没有改的：接口签名、`CommonFreeResponse` 字段、`missingImport` 语义（有批次就是 false）、
+前端 `CommonFreeView.vue`（42 格"不可用" + 下方"未参与判断的教师"表已经足够说明原因）。
+Excel 导出复用同一个 `query(...)`，一并修好。
+
+验收：`2026-2027-1` 第 5 周选教师 1（无课表映射）修复前 `HTTP 500`、修复后 `HTTP 200`
+（`missingImport=false`、42 格 `free=false`、`excluded=[测试教师/NO_TIMETABLE_MAPPING]`）；
+教师 58（有 11 条课程）200；`2099-2100-1`（无批次）200 且 `missingImport=true`；
+缺参 400、未登录 401。单元测试新增
+`allExcludedTeachersSkipCellQueryAndReturnUnavailableSlots`、`majorWithoutTeachersSkipsQueries`，
+该类 14 项全绿。
+
+
+

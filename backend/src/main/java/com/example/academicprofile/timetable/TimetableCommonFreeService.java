@@ -89,6 +89,12 @@ public class TimetableCommonFreeService {
         }
 
         TargetSet classified = classify(ids, batch.getId(), profiles);
+        if (classified.teacherIds().isEmpty()) {
+            // 所选教师全部被排除：没有任何人参与判断。
+            // 空集合绝不能去查 timetable_cell —— MyBatis-Plus 会拼出 IN ()，MySQL 报 1064。
+            return new CommonFreeResponse(
+                    semester, week, false, unavailableSlots(), classified.excluded());
+        }
         Map<Long, List<TimetableCell>> byTeacher =
                 loadCells(batch.getId(), classified.teacherIds(), week);
         return new CommonFreeResponse(
@@ -193,6 +199,11 @@ public class TimetableCommonFreeService {
 
     private Map<Long, TeacherProfile> loadProfiles(Set<Long> ids) {
         Map<Long, TeacherProfile> profiles = new LinkedHashMap<>();
+        // 空集合不能进 selectBatchIds：同样会拼出 IN ()。
+        // 专业下没有任何教师时 ids 就是空的，这里直接返回空映射。
+        if (ids.isEmpty()) {
+            return profiles;
+        }
         for (TeacherProfile profile : teachers.selectBatchIds(ids)) {
             profiles.put(profile.getId(), profile);
         }

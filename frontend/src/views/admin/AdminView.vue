@@ -15,12 +15,17 @@ import {
   importCcfReferenceData,
   stageRestorePackage
 } from '../../services/admin'
+import { formatDateTime } from '../../utils/dateFormat'
 import { canSubmitCcfImport, sanitizeCcfImportError } from './ccfReferenceAdminRules'
+
+const roleLabels = { TEACHER: '教师', SUPER_ADMIN: '超级管理员' }
+const statusLabels = { ACTIVE: '正常', DISABLED: '已禁用' }
 
 const loading = ref(false)
 const overview = ref(null)
 const users = ref({ items: [], page: 1, size: 20, total: 0 })
 const audits = ref({ items: [], page: 1, size: 20, total: 0 })
+const auditPage = ref(1)
 const filters = reactive({ search: '', role: '', status: '', page: 1, size: 20 })
 const backupPassword = ref('')
 const backupRunning = ref(false)
@@ -49,8 +54,10 @@ async function loadUsers() {
   }
 }
 
-async function loadAudits(page = 1) {
-  audits.value = await getAdminAuditLogs({ page, size: 20 })
+async function loadAudits(page = auditPage.value) {
+  auditPage.value = page
+  const result = await getAdminAuditLogs({ page, size: 20 })
+  audits.value = { ...result, page, size: 20 }
 }
 
 async function loadStagedRestores() {
@@ -98,7 +105,7 @@ async function updateRole(user, role) {
   if (user.role === role) return
   try {
     await ElMessageBox.confirm(
-      `确认将 ${user.username} 的角色改为 ${role}？现有登录令牌将立即失效。`,
+      `确认将 ${user.username} 的角色改为 ${roleLabels[role] || role}？现有登录令牌将立即失效。`,
       '确认角色变更',
       { type: 'warning' }
     )
@@ -114,7 +121,7 @@ async function updateStatus(user, status) {
   if (user.status === status) return
   try {
     await ElMessageBox.confirm(
-      `确认将 ${user.username} 的状态改为 ${status}？禁用后其旧令牌立即失效。`,
+      `确认将 ${user.username} 的状态改为 ${statusLabels[status] || status}？禁用后其旧令牌立即失效。`,
       '确认状态变更',
       { type: 'warning' }
     )
@@ -303,14 +310,14 @@ onMounted(async () => {
           <el-form-item><el-input v-model="filters.search" placeholder="用户名、邮箱或显示名称" clearable /></el-form-item>
           <el-form-item>
             <el-select v-model="filters.role" placeholder="全部角色" clearable style="width: 150px">
-              <el-option label="TEACHER" value="TEACHER" />
-              <el-option label="SUPER_ADMIN" value="SUPER_ADMIN" />
+              <el-option :label="roleLabels.TEACHER" value="TEACHER" />
+              <el-option :label="roleLabels.SUPER_ADMIN" value="SUPER_ADMIN" />
             </el-select>
           </el-form-item>
           <el-form-item>
             <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 140px">
-              <el-option label="ACTIVE" value="ACTIVE" />
-              <el-option label="DISABLED" value="DISABLED" />
+              <el-option :label="statusLabels.ACTIVE" value="ACTIVE" />
+              <el-option :label="statusLabels.DISABLED" value="DISABLED" />
             </el-select>
           </el-form-item>
           <el-button type="primary" native-type="submit">查询</el-button>
@@ -322,20 +329,20 @@ onMounted(async () => {
           <el-table-column label="角色" width="170">
             <template #default="{ row }">
               <el-select :model-value="row.role" @change="updateRole(row, $event)">
-                <el-option label="TEACHER" value="TEACHER" />
-                <el-option label="SUPER_ADMIN" value="SUPER_ADMIN" />
+                <el-option :label="roleLabels.TEACHER" value="TEACHER" />
+                <el-option :label="roleLabels.SUPER_ADMIN" value="SUPER_ADMIN" />
               </el-select>
             </template>
           </el-table-column>
           <el-table-column label="状态" width="140">
             <template #default="{ row }">
               <el-select :model-value="row.status" @change="updateStatus(row, $event)">
-                <el-option label="ACTIVE" value="ACTIVE" />
-                <el-option label="DISABLED" value="DISABLED" />
+                <el-option :label="statusLabels.ACTIVE" value="ACTIVE" />
+                <el-option :label="statusLabels.DISABLED" value="DISABLED" />
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column prop="createdAt" label="注册时间" min-width="170" />
+          <el-table-column label="注册时间" min-width="170"><template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template></el-table-column>
         </el-table>
         <el-pagination
           v-model:current-page="filters.page"
@@ -413,8 +420,8 @@ onMounted(async () => {
               <template #default="{ row }">{{ formatBytes(row.size) }}</template>
             </el-table-column>
             <el-table-column prop="sha256" label="SHA-256" min-width="300" show-overflow-tooltip />
-            <el-table-column prop="createdAt" label="上传时间" min-width="190" />
-            <el-table-column prop="expiresAt" label="自动过期时间" min-width="190" />
+            <el-table-column label="上传时间" min-width="190"><template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template></el-table-column>
+            <el-table-column label="自动过期时间" min-width="190"><template #default="{ row }">{{ formatDateTime(row.expiresAt) }}</template></el-table-column>
             <el-table-column label="状态" width="180">
               <template #default>已暂存，等待服务器执行</template>
             </el-table-column>
@@ -447,7 +454,7 @@ onMounted(async () => {
               {{ ccfStatus.categoryCount }} / {{ ccfStatus.journalCount }} / {{ ccfStatus.conferenceCount }}
             </el-descriptions-item>
             <el-descriptions-item label="导入管理员">用户 #{{ ccfStatus.importedByUserId || '未知' }}</el-descriptions-item>
-            <el-descriptions-item label="导入时间">{{ ccfStatus.importedAt }}</el-descriptions-item>
+            <el-descriptions-item label="导入时间">{{ formatDateTime(ccfStatus.importedAt) }}</el-descriptions-item>
             <el-descriptions-item label="SHA-256"><code>{{ ccfStatus.sha256 }}</code></el-descriptions-item>
             <el-descriptions-item label="来源" :span="2">{{ ccfStatus.source }}</el-descriptions-item>
           </el-descriptions>
@@ -471,7 +478,7 @@ onMounted(async () => {
 
       <el-tab-pane label="管理审计日志">
         <el-table :data="audits.items">
-          <el-table-column prop="createdAt" label="时间" min-width="170" />
+          <el-table-column label="时间" min-width="170"><template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template></el-table-column>
           <el-table-column prop="operatorUserId" label="操作者 ID" />
           <el-table-column prop="actionType" label="动作" min-width="180" />
           <el-table-column prop="targetUserId" label="目标用户 ID" />
@@ -481,7 +488,7 @@ onMounted(async () => {
           <el-table-column prop="summary" label="摘要" min-width="260" />
         </el-table>
         <el-pagination
-          :current-page="audits.page"
+          v-model:current-page="auditPage"
           :page-size="audits.size"
           :total="audits.total"
           layout="prev, pager, next, total"
@@ -493,7 +500,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.admin-page { max-width: 1200px; margin: 0 auto; }
+.admin-page { max-width: var(--content-max); margin: 0 auto; }
 .admin-tabs { margin-top: 18px; }
 .metric { margin-bottom: 16px; }
 .metric :deep(.el-card__body) { display: flex; justify-content: space-between; align-items: center; }

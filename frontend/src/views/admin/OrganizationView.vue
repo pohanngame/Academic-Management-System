@@ -12,6 +12,7 @@ import {
   saveTimetableTeacherLink,
   deleteTimetableTeacherLink
 } from '../../services/organization'
+import { configuredTone } from '../../utils/statusTone'
 
 const majors = ref([])
 const teachers = ref([])
@@ -105,13 +106,13 @@ onMounted(load)
 
 <template>
   <section class="page-panel">
-    <header><div><h2>专业与业务角色</h2><p>系统角色仍仅为 TEACHER/SUPER_ADMIN；业务角色可多选。SUPER_ADMIN 不因此获得私人资料权限。</p></div><el-button type="primary" @click="editMajor()">新增专业</el-button></header>
+    <header class="page-header"><div><h2>专业与业务角色</h2><p>系统角色仍仅为 TEACHER/SUPER_ADMIN；业务角色可多选。SUPER_ADMIN 不因此获得私人资料权限。</p></div><el-button type="primary" @click="editMajor()">新增专业</el-button></header>
     <el-card>
       <template #header>专业管理</template>
       <el-table :data="majors">
         <el-table-column prop="code" label="编码" />
         <el-table-column prop="name" label="名称" />
-        <el-table-column label="状态"><template #default="{ row }">{{ row.active ? '启用' : '停用' }}</template></el-table-column>
+        <el-table-column label="状态"><template #default="{ row }"><span class="pill" :class="'pill-' + configuredTone(row.active)">{{ row.active ? '启用' : '停用' }}</span></template></el-table-column>
         <el-table-column label="操作"><template #default="{ row }"><el-button link type="primary" @click="editMajor(row)">修改</el-button></template></el-table-column>
       </el-table>
     </el-card>
@@ -153,12 +154,8 @@ onMounted(load)
 </template>
 
 <style scoped>
-.page-panel { padding: 28px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
-header { display: flex; justify-content: space-between; margin-bottom: 20px; }
-h2 { margin: 0 0 8px; }
-p { margin: 0; color: #6b7280; }
 .teacher-card { margin-top: 20px; }
 .teacher-card .el-form { margin-top: 20px; }
-.mapping-note { margin-bottom: 16px; }
+.mapping-note { margin: 0 0 16px; color: var(--text-muted); }
 .mapping-form { max-width: 480px; margin-bottom: 16px; }
 </style>

@@ -40,6 +40,7 @@ import {
   selectAllSourceIds,
   sourceTeacherOptionLabel
 } from './aiSourceTeacherRules'
+import { statusTone } from '../../utils/statusTone'
 
 const loading = ref(false)
 const aiConfigured = ref(false)
@@ -424,19 +425,6 @@ async function removeTask(task) {
   }
 }
 
-function statusType(status) {
-  if (status === 'SUCCEEDED' || status === 'CONFIRMED') {
-    return 'success'
-  }
-  if (status === 'FAILED') {
-    return 'danger'
-  }
-  if (status === 'RUNNING') {
-    return 'warning'
-  }
-  return 'info'
-}
-
 function moduleLabels(keys) {
   const map = new Map(modules.value.map((item) => [item.key, item.label]))
   return (keys || []).map((key) => map.get(key) || key).join('、')
@@ -657,7 +645,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', refreshSourcesOnFocus)
         <div v-for="task in tasks" :key="task.id" class="task-item">
           <div class="task-main">
             <strong>#{{ task.id }} {{ task.modelName }}</strong>
-            <el-tag :type="statusType(task.status)" size="small">{{ task.status }}</el-tag>
+            <span class="pill" :class="'pill-' + statusTone(task.status)">{{ task.status }}</span>
           </div>
           <p v-if="task.templateRequirement">{{ task.templateRequirement }}</p>
           <span>Word 模板：{{ taskTemplateLabel(task) }}</span>
@@ -709,14 +697,6 @@ onBeforeUnmount(() => window.removeEventListener('focus', refreshSourcesOnFocus)
 </template>
 
 <style scoped>
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header,
 .section-header,
 .task-main,
 .task-actions,
@@ -727,14 +707,8 @@ onBeforeUnmount(() => window.removeEventListener('focus', refreshSourcesOnFocus)
   gap: 14px;
 }
 
-h2,
 h3 {
   margin: 0 0 8px;
-}
-
-p {
-  margin: 0;
-  color: #6b7280;
 }
 
 .privacy-alert {
@@ -756,10 +730,10 @@ p {
 .create-panel,
 .history-panel,
 .draft-panel {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 20px;
-  background: #fbfcfe;
+  background: var(--surface-subtle);
 }
 
 .create-panel {
@@ -801,9 +775,9 @@ p {
 .custom-template-panel {
   margin-bottom: 18px;
   padding: 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--surface);
 }
 
 .template-validation,
@@ -818,7 +792,7 @@ p {
 .template-list {
   width: 100%;
   margin-top: 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0 12px;
 }
@@ -829,7 +803,7 @@ p {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--border);
 }
 
 .template-item:last-child {
@@ -844,7 +818,7 @@ p {
 .template-item span {
   margin-top: 2px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--text-muted);
 }
 
 .template-actions {
@@ -854,7 +828,7 @@ p {
 
 .task-item {
   padding: 14px 0;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--border);
 }
 
 .task-item p {
@@ -868,11 +842,11 @@ p {
 .task-item span {
   display: block;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--text-muted);
 }
 
 .error-text {
-  color: #b91c1c !important;
+  color: var(--danger) !important;
 }
 
 .task-actions {
@@ -885,8 +859,7 @@ p {
   justify-content: flex-end;
 }
 
-@media (max-width: 960px) {
-  .page-header,
+@media (max-width: 900px) {
   .section-header,
   .layout-grid {
     display: block;

@@ -8,6 +8,7 @@ import {
   saveAiSettings,
   testAiSettings
 } from '../../services/aiSettings'
+import { configuredTone } from '../../utils/statusTone'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -136,9 +137,9 @@ onMounted(loadSettings)
         <h2>AI 模型设置</h2>
         <p>配置当前教师本人使用的 OpenAI-compatible 第三方模型。</p>
       </div>
-      <el-tag :type="configured ? 'success' : 'info'">
+      <span class="pill" :class="'pill-' + configuredTone(configured)">
         {{ configured ? '已配置' : '未配置' }}
-      </el-tag>
+      </span>
     </header>
 
     <el-alert
@@ -201,29 +202,6 @@ onMounted(loadSettings)
 </template>
 
 <style scoped>
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-h2 {
-  margin: 0 0 8px;
-}
-
-p {
-  margin: 0;
-  color: #6b7280;
-}
-
 .security-alert {
   margin: 20px 0;
 }
@@ -234,7 +212,7 @@ p {
 
 .field-help {
   margin-top: 6px;
-  color: #6b7280;
+  color: var(--text-muted);
   font-size: 13px;
 }
 

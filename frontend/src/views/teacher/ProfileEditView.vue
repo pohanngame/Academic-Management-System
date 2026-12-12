@@ -285,35 +285,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
 .header-actions {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-h2 {
-  margin: 0 0 8px;
-  font-size: 22px;
-}
-
-p {
-  margin: 0;
-  color: #6b7280;
 }
 
 .form-grid {
@@ -333,13 +309,13 @@ p {
   width: 86px;
   height: 86px;
   overflow: hidden;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
-  background: #f3f4f6;
+  background: var(--surface-muted);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #6b7280;
+  color: var(--text-muted);
   font-size: 13px;
   flex: 0 0 auto;
 }
@@ -361,12 +337,12 @@ p {
 }
 
 .avatar-meta span {
-  color: #6b7280;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
 .avatar-meta .error-text {
-  color: #dc2626;
+  color: var(--danger);
 }
 
 .visibility-config {
@@ -380,8 +356,9 @@ p {
 }
 
 .form-help {
-  margin-bottom: 10px;
+  margin: 0 0 10px;
   font-size: 13px;
+  color: var(--text-muted);
 }
 
 .public-setting {
@@ -389,20 +366,16 @@ p {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  color: #6b7280;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
 .public-setting a {
-  color: #2563eb;
+  color: var(--link);
   text-decoration: none;
 }
 
 @media (max-width: 720px) {
-  .page-header {
-    flex-direction: column;
-  }
-
   .form-grid {
     grid-template-columns: 1fr;
   }

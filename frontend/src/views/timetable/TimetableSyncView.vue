@@ -156,7 +156,7 @@ async function submitSync() {
 </script>
 
 <template>
-  <div class="timetable-sync">
+  <section class="page-panel timetable-sync">
     <h2>课表同步</h2>
     <p class="hint">
       使用教务账号同步一个学期的全校课表。账号密码只用于本次请求，不会被保存、记录或写入备份。
@@ -240,15 +240,15 @@ async function submitSync() {
       :closable="false"
       class="notice"
     />
-  </div>
+  </section>
 </template>
 
 <style scoped>
 .timetable-sync {
-  padding: 16px;
+  max-width: var(--content-max);
 }
 .hint {
-  color: #6b7280;
+  color: var(--text-muted);
   margin-bottom: 16px;
 }
 .notice {
@@ -262,7 +262,7 @@ async function submitSync() {
   width: 300px;
   height: 150px;
   overflow: hidden;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 4px;
   cursor: grab;
   user-select: none;
@@ -284,7 +284,7 @@ async function submitSync() {
   pointer-events: none;
 }
 .slider-hint {
-  color: #6b7280;
+  color: var(--text-muted);
   font-size: 12px;
   margin-top: 6px;
 }

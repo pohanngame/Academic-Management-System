@@ -1,11 +1,119 @@
 :root {
-  color: #1f2937;
-  background: #f5f7fb;
-  font-family: Arial, "Microsoft YaHei", sans-serif;
+  /* 表面：白卡 / 卡内浅底 / 空态底 / 悬停 / 选中，五级都从这里取 */
+  --app-bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-subtle: #fbfcfe;
+  --surface-muted: #f3f4f6;
+  --surface-plate: #d8dee6; /* 空图占位板：比 --surface-muted 深一档，压在藏青上不至于白得发亮 */
+  --surface-hover: #f4f7fa;
+  --surface-active: #e4ecf4;
+
+  /* 描边：常规边 / 列表内分隔（比常规更轻）/ 悬停加深 / 加粗 */
+  --border: #e5e7eb;
+  --border-hairline: #eef1f5;
+  --border-hover: #b9c4d1;
+  --border-strong: #d1d5db;
+
+  /* 文本：三级灰，白底上从标题到辅助说明 */
+  --text-strong: #1f2937;
+  --text-body: #4b5563;
+  --text-muted: #6b7280;
+  --link: #0f3a5f;
+
+  /* 藏青底文字：墨块上没有灰可用，只能用白的透明度分四级。
+     用 alpha 而不是写死的浅蓝，是为了在渐变金晕上也自然。 */
+  --on-ink: #ffffff;
+  --on-ink-soft: rgba(255, 255, 255, 0.92);
+  --on-ink-muted: rgba(255, 255, 255, 0.82);
+  --on-ink-label: rgba(255, 255, 255, 0.62);
+
+  /* 学术标识色：公开简介、落地页与工作台强调共用。
+     悬停/按下/禁用/焦点四个派生色集中在这里，金色按钮只换这一个值就能整体调整。 */
+  --ink-academic: #0f3a5f;
+  --ink-academic-hover: #16496f;
+  --ink-academic-active: #0a2740;
+  --gold-academic: #c9a227;
+  --gold-academic-strong: #dcb63a;
+  --gold-academic-active: #bd961f;
+  --gold-academic-disabled: #e0cf92;
+  --gold-academic-focus: #f0d98a;
+
+  /* 辅助色（文房四色）：只用于分类、状态与模块识别，不参与主操作
+     色相分布 — 墨 208° / 青瓷 174° / 金 46° / 藕荷 283°
+     金本身就是墨的互补色，再补一个冷邻（青瓷）与一个暖邻（藕荷）即可成体系。
+     四色在白底与页面底上的对比度均 ≥ 5:1，可承载文字；
+     --gold 只有 2.4:1，因此只做色块与描边，绝不用作白底文字。 */
+  --celadon: #2f7069;
+  --celadon-soft: #eaf2f1;
+  --celadon-border: #c8dcd8;
+  --plum: #6b5175;
+  --plum-soft: #f2eef4;
+  --plum-border: #dbd0e0;
+  --ink-soft: #e9f0f5;
+  --gold-soft: #faf4e0;
+  --gold-deep: #8a6a14; /* 金色作前景时的深色替身，4.6:1 */
+
+  /* 语义色：压暗饱和度，与墨蓝主色同处一个明度带。
+     浅底 + 描边成对给出，页面里不再自造薄荷绿或正红。 */
+  --danger: #b42318;
+  --success: #157a4d;
+  --success-soft: #eef5f1;
+  --success-border: #d2e5d9;
+  --warning: #a9761b;
+  --info: #5b6b7f;
+
+  /* 状态胶囊三色：青瓷 = 已落定 / 琥珀 = 待人确认 / 灰蓝 = 中性事实。
+     琥珀刻意偏橙（27°）而不是贴着金（46°），否则小胶囊会被当成金色强调，
+     金色就失去“只给主操作”的独占性。 */
+  --amber-deep: #9a4d12;
+  --amber-soft: #fbeee3;
+  --amber-border: #eed4bd;
+  --slate-deep: #55647a;
+  --slate-soft: #eef1f4;
+  --slate-border: #d5dbe2;
+  --danger-soft: #fbeeec;
+  --danger-border: #f0cfcb;
+
+  /* 版式与间距 */
+  --content-max: 1200px;
+  --radius: 8px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+
+  color: var(--text-strong);
+  background: var(--app-bg);
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* 整页滚动的页面（落地页、公开简介）统一细滚动条，避免 Windows 默认带箭头的粗条 */
+html::-webkit-scrollbar {
+  width: 12px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  background: rgba(15, 58, 95, 0.22);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 58, 95, 0.36);
+  background-clip: padding-box;
 }
 
 body {
@@ -15,6 +123,244 @@ body {
 
 a {
   color: inherit;
+}
+
+/* ---------- Element Plus 主题 ----------
+   工作台里的按钮、开关、标签页、分页、输入框焦点，原本用的是 Element 默认蓝
+   (#409eff)，与藏青金的外壳完全无关。这里把主色换成墨蓝，语义色压暗到同一明度带；
+   金色只留在品牌层（登录页 CTA、刊头），不进日常操作区，否则每页都在闪光。 */
+
+/* html:root 提高特异性：按需引入的组件样式可能晚于本文件加载，
+   同特异性的 :root 会互相顶掉，这里保证主题变量最后生效。 */
+html:root {
+  --el-color-primary: var(--ink-academic);
+  --el-color-primary-light-3: #57758f;
+  --el-color-primary-light-5: #879caf;
+  --el-color-primary-light-7: #b7c4cf;
+  --el-color-primary-light-8: #cfd7df;
+  --el-color-primary-light-9: #e7ebef;
+  --el-color-primary-dark-2: #0c2e4c;
+
+  --el-color-danger: var(--danger);
+  --el-color-danger-light-3: #ca655d;
+  --el-color-danger-light-5: #d9918b;
+  --el-color-danger-light-7: #e8bdb9;
+  --el-color-danger-light-8: #f0d3d0;
+  --el-color-danger-light-9: #f7e9e7;
+  --el-color-danger-dark-2: #901c13;
+
+  --el-color-success: var(--success);
+  --el-color-success-light-3: #5ba282;
+  --el-color-success-light-5: #8abca6;
+  --el-color-success-light-7: #d2e5d9;
+  --el-color-success-light-8: #e0ede5;
+  --el-color-success-light-9: #eef5f1;
+  --el-color-success-dark-2: #11623e;
+
+  --el-color-warning: var(--warning);
+  --el-color-warning-light-3: #c29f5f;
+  --el-color-warning-light-5: #d4ba8d;
+  --el-color-warning-light-7: #e5d6bb;
+  --el-color-warning-light-8: #ebe2cc;
+  --el-color-warning-light-9: #f3edde;
+  --el-color-warning-dark-2: #875e16;
+
+  --el-color-info: var(--info);
+  --el-color-info-light-3: #8c97a5;
+  --el-color-info-light-5: #adb5bf;
+  --el-color-info-light-7: #d8dce0;
+  --el-color-info-light-8: #dee1e5;
+  --el-color-info-light-9: #eff0f2;
+  --el-color-info-dark-2: #495666;
+
+  --el-border-radius-base: 6px;
+  --el-card-border-radius: 8px;
+  --el-popover-border-radius: 8px;
+  --el-text-color-primary: var(--text-strong);
+  --el-text-color-regular: var(--text-body);
+  --el-text-color-secondary: var(--text-muted);
+}
+
+/* 主按钮：深底 + 白字，悬停加深而不是变浅（深色主色变浅会像发灰的蓝） */
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+  --el-button-hover-bg-color: var(--ink-academic-hover);
+  --el-button-hover-border-color: var(--ink-academic-hover);
+  --el-button-active-bg-color: var(--ink-academic-active);
+  --el-button-active-border-color: var(--ink-academic-active);
+}
+
+/* 危险按钮：白底红边，只在确认动作时才用实心红。
+   批量删除原来是一块粉底，比主按钮还抢眼，正好拧反了层级。 */
+.el-button--danger.is-plain {
+  --el-button-bg-color: var(--surface);
+  --el-button-border-color: var(--el-color-danger-light-7);
+  --el-button-text-color: var(--danger);
+  --el-button-hover-bg-color: var(--danger-soft);
+  --el-button-hover-border-color: var(--danger);
+  --el-button-hover-text-color: var(--danger);
+  --el-button-active-bg-color: var(--danger-soft);
+  --el-button-active-border-color: var(--el-color-danger-dark-2);
+  --el-button-active-text-color: var(--el-color-danger-dark-2);
+}
+
+/* 禁用态：Element 默认给一块浅粉底，比主按钮还显眼，正好拧反了层级。
+   改成白底 + 淡红边，仍然读得出“这是删除”，但不再喊。 */
+.el-button--danger.is-plain.is-disabled {
+  --el-button-disabled-bg-color: var(--surface);
+  --el-button-disabled-border-color: var(--el-color-danger-light-8);
+  --el-button-disabled-text-color: var(--el-color-danger-light-5);
+  background-color: var(--surface);
+  border-color: var(--el-color-danger-light-8);
+  color: var(--el-color-danger-light-5);
+}
+
+/* 按钮字：中文 13px 才不显得臃肿，字重 500 让描边按钮不至于发虚 */
+.el-button {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 行内链接按钮：悬停保持本色并给下划线。Element 默认让它变浅，
+   在满屏“申请权限”的表格里会看着像失效，而不是可点。 */
+.el-button.is-link:not(.is-disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.el-button--primary.is-link:not(.is-disabled):hover {
+  color: var(--el-color-primary);
+}
+
+.el-button--danger.is-link:not(.is-disabled):hover {
+  color: var(--el-color-danger);
+}
+
+.el-button--default.is-link:not(.is-disabled):hover {
+  color: var(--el-text-color-regular);
+}
+
+/* 状态胶囊：全站只允许四种结论，取舍写在 utils/statusTone.js。
+   形制与 Element 默认 tag 有意拉开：全圆、无描边重量、只留 1px 压印边。 */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 19px;
+  white-space: nowrap;
+  color: var(--pill-fg);
+  background: var(--pill-bg);
+  box-shadow: inset 0 0 0 1px var(--pill-line);
+}
+
+/* 一格里可能同时有两个结论（如 CCF + JCR），交给 flex 排，
+   换行时按行距走，不靠 margin 缩进第二颗。 */
+.pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.pill-celadon {
+  --pill-fg: var(--celadon);
+  --pill-bg: var(--celadon-soft);
+  --pill-line: var(--celadon-border);
+}
+
+.pill-amber {
+  --pill-fg: var(--amber-deep);
+  --pill-bg: var(--amber-soft);
+  --pill-line: var(--amber-border);
+}
+
+.pill-slate {
+  --pill-fg: var(--slate-deep);
+  --pill-bg: var(--slate-soft);
+  --pill-line: var(--slate-border);
+}
+
+.pill-danger {
+  --pill-fg: var(--danger);
+  --pill-bg: var(--danger-soft);
+  --pill-line: var(--danger-border);
+}
+
+/* 抽屉、表格内的滚动条同样是界面的一部分，别让 Windows 灰条漏进来 */
+.el-drawer__body::-webkit-scrollbar,
+.el-table__body-wrapper::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.el-drawer__body::-webkit-scrollbar-thumb,
+.el-table__body-wrapper::-webkit-scrollbar-thumb {
+  background: rgba(15, 58, 95, 0.18);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+}
+
+.el-drawer__body::-webkit-scrollbar-thumb:hover,
+.el-table__body-wrapper::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 58, 95, 0.32);
+  background-clip: padding-box;
+}
+
+/* 选中文字与光标也属于设计：默认的浏览器蓝不属于这套配色 */
+::selection {
+  background: rgba(15, 58, 95, 0.9);
+  color: var(--on-ink);
+}
+
+/* 后台页面统一壳体：内容宽度、内边距、标题层级都在同一处收口 */
+.page-panel {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding: var(--space-7);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* 页顶一道 2px 模块色：由布局按当前路由注入 --module-accent，
+   与侧栏分组色点同色，用来回答“我现在在哪一科”。 */
+.content .page-panel {
+  border-top: 2px solid var(--module-accent, var(--border));
+  transition: border-top-color 0.2s ease;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin-bottom: var(--space-6);
+}
+
+.page-header > div:first-child {
+  min-width: 0;
+}
+
+.page-header h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-strong);
+}
+
+.page-header p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.page-header p + p {
+  margin-top: 6px;
 }
 
 .el-form-item__label,
@@ -41,4 +387,25 @@ select,
 .el-input__inner,
 .el-textarea__inner {
   cursor: text;
+}
+
+/* 断点只有三个：1200 内容宽度、900 平板、720 手机 */
+@media (max-width: 900px) {
+  .page-header {
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 720px) {
+  .page-panel {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    margin-bottom: var(--space-5);
+  }
 }

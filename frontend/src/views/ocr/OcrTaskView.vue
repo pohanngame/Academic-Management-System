@@ -12,6 +12,7 @@ import {
   listOcrTasks,
   updateOcrResult
 } from '../../services/ocrTasks'
+import { statusTone } from '../../utils/statusTone'
 
 const loading = ref(false)
 const creating = ref(false)
@@ -63,6 +64,22 @@ const targetOptions = [
   { value: 'PATENT', label: '专利', recordType: 'patents', businessType: 'PATENT', titleKey: 'patentName' },
   { value: 'CERTIFICATE', label: '证书', recordType: 'certificates', businessType: 'CERTIFICATE', titleKey: 'certificateName' }
 ]
+
+// 后端枚举取值来自 OcrService / OcrTargetType，此处只做展示层映射，不改动接口契约。
+const taskStatusLabels = {
+  PENDING: '排队中',
+  RUNNING: '识别中',
+  SUCCEEDED: '识别完成',
+  FAILED: '识别失败',
+  CONFIRMED: '已确认'
+}
+const resultStatusLabels = {
+  DRAFT: '待确认',
+  CONFIRMED: '已确认',
+  IGNORED: '已忽略'
+}
+const targetTypeLabels = { PAPER: '论文/学术成果', PATENT: '专利', CERTIFICATE: '证书' }
+const recognitionModeLabels = { PDF_TEXT: 'PDF 文本层', PADDLE_OCR: '图像 OCR' }
 
 const currentTarget = computed(() =>
   targetOptions.find((item) => item.value === createForm.targetType) || targetOptions[0]
@@ -206,19 +223,6 @@ async function confirmTask() {
   }
 }
 
-function statusType(status) {
-  if (status === 'SUCCEEDED' || status === 'CONFIRMED' || status === 'DRAFT') {
-    return 'success'
-  }
-  if (status === 'FAILED') {
-    return 'danger'
-  }
-  if (status === 'RUNNING') {
-    return 'warning'
-  }
-  return 'info'
-}
-
 function resultTitle(result) {
   return result.title || result.patentName || result.certificateName || '未识别标题'
 }
@@ -308,11 +312,15 @@ onMounted(async () => {
       <h3>任务列表</h3>
       <el-table v-loading="loading" :data="tasks" border>
         <el-table-column prop="id" label="ID" width="90" />
-        <el-table-column prop="targetType" label="目标" width="120" />
-        <el-table-column prop="recognitionMode" label="识别方式" width="130" />
+        <el-table-column prop="targetType" label="目标" width="120">
+          <template #default="{ row }">{{ targetTypeLabels[row.targetType] || row.targetType }}</template>
+        </el-table-column>
+        <el-table-column prop="recognitionMode" label="识别方式" width="130">
+          <template #default="{ row }">{{ recognitionModeLabels[row.recognitionMode] || row.recognitionMode }}</template>
+        </el-table-column>
         <el-table-column prop="status" label="状态" width="120">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
+            <span class="pill" :class="'pill-' + statusTone(row.status)">{{ taskStatusLabels[row.status] || row.status }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="errorMessage" label="错误信息" min-width="220" show-overflow-tooltip />
@@ -351,7 +359,7 @@ onMounted(async () => {
         <el-table-column type="selection" width="46" :selectable="(row) => row.status === 'DRAFT'" />
         <el-table-column prop="status" label="状态" width="110">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ row.status }}</el-tag>
+            <span class="pill" :class="'pill-' + statusTone(row.status)">{{ resultStatusLabels[row.status] || row.status }}</span>
           </template>
         </el-table-column>
         <el-table-column label="标题/名称" min-width="240" show-overflow-tooltip>
@@ -466,14 +474,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header,
 .section-header {
   display: flex;
   justify-content: space-between;
@@ -482,22 +482,16 @@ onMounted(async () => {
   margin-bottom: 20px;
 }
 
-h2,
 h3 {
   margin: 0 0 8px;
 }
 
-p {
-  margin: 0;
-  color: #6b7280;
-}
-
 .create-panel,
 .content-section {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 20px;
-  background: #fbfcfe;
+  background: var(--surface-subtle);
   margin-bottom: 20px;
 }
 
@@ -515,11 +509,10 @@ pre {
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
-  color: #374151;
+  color: var(--text-body);
 }
 
 @media (max-width: 900px) {
-  .page-header,
   .section-header {
     flex-direction: column;
   }

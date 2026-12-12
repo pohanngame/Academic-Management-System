@@ -199,8 +199,8 @@ onMounted(loadPage)
         <div class="form-row">
           <el-form-item label="导出类型">
             <el-radio-group v-model="form.exportType">
-              <el-radio-button label="EXCEL">Excel</el-radio-button>
-              <el-radio-button label="WORD">Word</el-radio-button>
+              <el-radio-button value="EXCEL">Excel</el-radio-button>
+              <el-radio-button value="WORD">Word</el-radio-button>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="模板名称">
@@ -218,7 +218,7 @@ onMounted(loadPage)
               <div class="module-title">
                 <el-checkbox v-model="module.enabled" @click.stop />
                 <span>{{ module.label }}</span>
-                <el-tag size="small" type="info">{{ selectedFieldCount(module) }} 个字段</el-tag>
+                <span class="pill pill-slate">{{ selectedFieldCount(module) }} 个字段</span>
               </div>
             </template>
             <div class="field-list">
@@ -259,28 +259,8 @@ onMounted(loadPage)
 </template>
 
 <style scoped>
-.page-panel {
-  padding: 28px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
-h2,
 h3 {
   margin: 0 0 8px;
-}
-
-p {
-  margin: 0;
-  color: #6b7280;
 }
 
 .header-actions,
@@ -318,7 +298,7 @@ p {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 10px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 6px;
 }
 
@@ -330,7 +310,7 @@ p {
 
 .template-item {
   padding: 12px 0;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--border);
 }
 
 .template-item strong,
@@ -341,11 +321,10 @@ p {
 .template-item span {
   margin-top: 4px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--text-muted);
 }
 
 @media (max-width: 900px) {
-  .page-header,
   .header-actions,
   .form-row {
     flex-direction: column;

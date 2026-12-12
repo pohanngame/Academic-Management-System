@@ -1,29 +1,32 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import DashboardLayout from '../layouts/DashboardLayout.vue'
 import { useAuthStore } from '../stores/auth'
-import HomeView from '../views/HomeView.vue'
-import LoginView from '../views/auth/LoginView.vue'
-import RegisterView from '../views/auth/RegisterView.vue'
-import AcademicRecordListView from '../views/achievements/AcademicRecordListView.vue'
-import AiGenerationView from '../views/ai/AiGenerationView.vue'
-import AiSettingsView from '../views/ai/AiSettingsView.vue'
-import AdminView from '../views/admin/AdminView.vue'
-import OrganizationView from '../views/admin/OrganizationView.vue'
-import AccessManagementView from '../views/access/AccessManagementView.vue'
-import BibtexImportView from '../views/bibtex/BibtexImportView.vue'
-import DashboardHomeView from '../views/dashboard/DashboardHomeView.vue'
-import ExportConfigView from '../views/export/ExportConfigView.vue'
-import OcrTaskView from '../views/ocr/OcrTaskView.vue'
-import ProfileBlockListView from '../views/profileBlocks/ProfileBlockListView.vue'
-import PublicProfileView from '../views/public/PublicProfileView.vue'
-import ProfileEditView from '../views/teacher/ProfileEditView.vue'
-import TimetableSyncView from '../views/timetable/TimetableSyncView.vue'
-import CommonFreeView from '../views/timetable/CommonFreeView.vue'
 import {
   homeRouteForRole,
   isDashboardPathAllowed
 } from './roleNavigation'
+
+// 路由级懒加载：首屏只下载登录/落地页所需代码，其余视图按需加载
+const DashboardLayout = () => import('../layouts/DashboardLayout.vue')
+const HomeView = () => import('../views/HomeView.vue')
+const LoginView = () => import('../views/auth/LoginView.vue')
+const NotFoundView = () => import('../views/NotFoundView.vue')
+const RegisterView = () => import('../views/auth/RegisterView.vue')
+const AcademicRecordListView = () => import('../views/achievements/AcademicRecordListView.vue')
+const AiGenerationView = () => import('../views/ai/AiGenerationView.vue')
+const AiSettingsView = () => import('../views/ai/AiSettingsView.vue')
+const AdminView = () => import('../views/admin/AdminView.vue')
+const OrganizationView = () => import('../views/admin/OrganizationView.vue')
+const AccessManagementView = () => import('../views/access/AccessManagementView.vue')
+const BibtexImportView = () => import('../views/bibtex/BibtexImportView.vue')
+const DashboardHomeView = () => import('../views/dashboard/DashboardHomeView.vue')
+const ExportConfigView = () => import('../views/export/ExportConfigView.vue')
+const OcrTaskView = () => import('../views/ocr/OcrTaskView.vue')
+const ProfileBlockListView = () => import('../views/profileBlocks/ProfileBlockListView.vue')
+const PublicProfileView = () => import('../views/public/PublicProfileView.vue')
+const ProfileEditView = () => import('../views/teacher/ProfileEditView.vue')
+const TimetableSyncView = () => import('../views/timetable/TimetableSyncView.vue')
+const CommonFreeView = () => import('../views/timetable/CommonFreeView.vue')
 
 const router = createRouter({
   history: createWebHistory(),
@@ -178,6 +181,11 @@ const router = createRouter({
           meta: { requiredRole: 'SUPER_ADMIN' }
         }
       ]
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: NotFoundView
     }
   ]
 })
