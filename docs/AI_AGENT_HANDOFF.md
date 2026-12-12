@@ -1137,3 +1137,42 @@ Excel 导出复用同一个 `query(...)`，一并修好。
 
 
 
+
+## 账号清理与安全检查（2026-12-12）
+
+### 一、清掉的账号
+
+库里原有 65 个账号，其中 59 个是历史验证残留（`stage2a*`/`pub_*`/`bib_*`/`ocr_*`/`ai_*`/`a2*`/`a3*`/`compose_smoke`/`wrap_ui`/`123`/`789`/`1593578989`/乱码名等）。
+删除前用 `information_schema` 导了外键图，按「孙表 → 任务父表 → 叶子数据 → 身份 → 账号」五层顺序，单事务执行；删前 `mysqldump` 全库到
+`.workbuddy/backup/academic_profile-before-cleanup-20261211.sql`（340K）。
+
+保留 6 个：`admin`（唯一 SUPER_ADMIN，教师 456）、`ellen`（231，课表批次 16 的 created_by）、
+`pohanngame@gmail.com`（真实邮箱注册）、`张三四`（张四）、`梁老师`（梁轰）、`张老师`（张挥）。中文用户名账号一律保留。
+
+删完：user / teacher_profile 各 59 行、paper 27、file_metadata 27、policy 73、grant 8→1、
+request 7→2、role_assignment 60、课程单元格 0（202/203 的课表属于保留账号，未动）。
+`admin_audit_log` 与 `resource_access_audit` 刻意保留，允许指向已删账号，属历史留痕。
+
+### 二、文件与数据一致性
+
+删前导出 27 条 `storage_path`，逐个核对发现物理文件早已不存在（早期清理删过宿主机 `data/`），
+所以只删元数据，另外清掉 1 个指向已删教师的孤儿文件。剩 19 条元数据 / 14 个物理文件，
+其中教师 38 的 5 条记录没有物理文件，是历史遗留，不影响业务。
+
+### 三、安全项
+
+- 依赖：axios 1.18.1 → 1.22.0、vue 3.5.39 → 3.5.47、vite 6.0.7 → 6.4.6，`npm audit` 由 7 high 降到 0。
+- 响应头：nginx 补 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、
+  `Referrer-Policy: strict-origin-when-cross-origin`；注意 nginx 的 `add_header` 不继承，
+  `/index.html` 的 location 里重复写了一次。
+- 复核过的既有机制：JWT 密钥强制 ≥32 字符且启动即校验；过滤器每次请求回库校验
+  `authVersion` 与 `ACTIVE` 状态；`/api/admin/**` 要求 `ROLE_SUPER_ADMIN`；BCrypt 存口令；
+  上传有 MIME 白名单 + 路径 `normalize()`；配置全走环境变量，仓库内无口令、无密钥、无 `.env`。
+- 尚未做（按需）：登录失败限流、Swagger/`v3/api-docs` 对公网开放、JWT 存 localStorage。
+
+### 四、GitHub 推送准备
+
+`.gitignore` 补 `.workbuddy/`、`plans/`、`docs/*.docx`。上游 `f8af1aa` 已从公开仓库删除
+`AGENTS.md`，本地保留该文件仅用于本机协作，通过 `.git/info/exclude` 忽略（该文件不随仓库分发），
+因此 `.gitignore` 不再包含相关条目。本地 `main` 已变基到 `origin/main`，推送时只更新远端已有的
+路径，不新增 `AGENTS.md`、`TASK.md`、`.specs/`、`.agents/` 这类本地产物。
