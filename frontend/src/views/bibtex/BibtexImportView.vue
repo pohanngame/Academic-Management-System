@@ -22,6 +22,10 @@ const selectedItemIds = ref([])
 const textContent = ref('')
 const editorVisible = ref(false)
 const editingItemId = ref(null)
+/* 核心字段之外的技术项默认收起；已填过内容的展开，免得藏在折叠区里看不见 */
+const morePanels = ref([])
+
+const MORE_FIELDS = ['entryType', 'bibKey', 'volume', 'number', 'pages', 'publisher', 'url', 'keywords', 'abstractText']
 
 const itemForm = reactive({
   entryType: '',
@@ -126,6 +130,7 @@ function openEditor(item) {
     keywords: item.keywords || '',
     selected: item.selected !== false
   })
+  morePanels.value = MORE_FIELDS.some((key) => String(itemForm[key] ?? '').trim()) ? ['more'] : []
   editorVisible.value = true
 }
 
@@ -306,12 +311,6 @@ onMounted(loadTasks)
     <el-dialog v-model="editorVisible" title="编辑候选条目" width="720px">
       <el-form label-position="top">
         <div class="form-grid">
-          <el-form-item label="entryType">
-            <el-input v-model="itemForm.entryType" />
-          </el-form-item>
-          <el-form-item label="bibKey">
-            <el-input v-model="itemForm.bibKey" />
-          </el-form-item>
           <el-form-item label="标题">
             <el-input v-model="itemForm.title" />
           </el-form-item>
@@ -324,34 +323,46 @@ onMounted(loadTasks)
           <el-form-item label="DOI">
             <el-input v-model="itemForm.doi" />
           </el-form-item>
-          <el-form-item label="journal">
+          <el-form-item label="期刊">
             <el-input v-model="itemForm.journal" />
           </el-form-item>
-          <el-form-item label="booktitle">
+          <el-form-item label="会议论文集">
             <el-input v-model="itemForm.booktitle" />
           </el-form-item>
-          <el-form-item label="volume">
-            <el-input v-model="itemForm.volume" />
-          </el-form-item>
-          <el-form-item label="number/issue">
-            <el-input v-model="itemForm.number" />
-          </el-form-item>
-          <el-form-item label="pages">
-            <el-input v-model="itemForm.pages" />
-          </el-form-item>
-          <el-form-item label="publisher">
-            <el-input v-model="itemForm.publisher" />
-          </el-form-item>
-          <el-form-item label="url">
-            <el-input v-model="itemForm.url" />
-          </el-form-item>
-          <el-form-item label="keywords">
-            <el-input v-model="itemForm.keywords" />
-          </el-form-item>
         </div>
-        <el-form-item label="abstract">
-          <el-input v-model="itemForm.abstractText" type="textarea" :rows="4" />
-        </el-form-item>
+        <el-collapse v-model="morePanels" class="more-fields">
+          <el-collapse-item title="更多字段（BibTeX 原始项，通常不用改）" name="more">
+            <div class="form-grid">
+              <el-form-item label="条目类型（@article 等）">
+                <el-input v-model="itemForm.entryType" />
+              </el-form-item>
+              <el-form-item label="引用键（bibKey）">
+                <el-input v-model="itemForm.bibKey" />
+              </el-form-item>
+              <el-form-item label="卷">
+                <el-input v-model="itemForm.volume" />
+              </el-form-item>
+              <el-form-item label="期号">
+                <el-input v-model="itemForm.number" />
+              </el-form-item>
+              <el-form-item label="页码">
+                <el-input v-model="itemForm.pages" />
+              </el-form-item>
+              <el-form-item label="出版社">
+                <el-input v-model="itemForm.publisher" />
+              </el-form-item>
+              <el-form-item label="链接 URL">
+                <el-input v-model="itemForm.url" />
+              </el-form-item>
+              <el-form-item label="关键词">
+                <el-input v-model="itemForm.keywords" />
+              </el-form-item>
+            </div>
+            <el-form-item label="摘要">
+              <el-input v-model="itemForm.abstractText" type="textarea" :rows="4" />
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
         <el-checkbox v-model="itemForm.selected">默认勾选导入</el-checkbox>
       </el-form>
       <template #footer>
@@ -410,6 +421,15 @@ h3 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 16px;
 }
+
+.more-fields {
+  margin: 4px 0 12px;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: none;
+}
+
+.more-fields :deep(.el-collapse-item__header) { font-size: 14px; color: var(--text-muted); }
+.more-fields :deep(.el-collapse-item__content) { padding-bottom: 0; }
 
 @media (max-width: 900px) {
   .import-grid,

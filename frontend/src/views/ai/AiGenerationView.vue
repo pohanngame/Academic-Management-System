@@ -632,9 +632,14 @@ onBeforeUnmount(() => window.removeEventListener('focus', refreshSourcesOnFocus)
         <el-form-item label="输出形式">
           <el-radio-group v-model="form.outputMode"><el-radio-button value="DETAIL">明细</el-radio-button><el-radio-button value="COUNT">数量统计</el-radio-button><el-radio-button value="AI_DRAFT">AI 整理稿</el-radio-button></el-radio-group>
         </el-form-item>
-        <el-button type="primary" :loading="generating" :disabled="!aiConfigured" @click="submitTask">
-          创建 AI 任务
-        </el-button>
+        <div class="create-actions">
+          <span class="create-actions-hint">
+            {{ aiConfigured ? '生成后用下方草稿预览检查，再导出 Word / PDF' : '先在「AI 模型设置」完成配置才能创建任务' }}
+          </span>
+          <el-button type="primary" :loading="generating" :disabled="!aiConfigured" @click="submitTask">
+            创建 AI 任务
+          </el-button>
+        </div>
       </el-form>
     </section>
 
@@ -738,6 +743,28 @@ h3 {
 
 .create-panel {
   margin-bottom: 20px;
+}
+
+/* 设置项加起来近 1.5 屏，主按钮吸在视口底部，不用滚到底才能提交 */
+.create-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  margin-top: 4px;
+  padding: 12px 0 4px;
+  background: var(--surface-subtle);
+  border-top: 1px solid var(--border);
+}
+
+.create-actions-hint {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .layout-grid {

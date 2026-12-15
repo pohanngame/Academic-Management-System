@@ -430,150 +430,178 @@ onMounted(load)
       </div>
     </header>
     <el-tabs>
-      <el-tab-pane label="可申请人员">
-        <el-button
-          v-if="canBatchRequest(capabilities)"
-          type="primary"
-          :disabled="selectedOwners.length === 0"
-          @click="openBatchRequest"
-        >批量申请（{{ selectedOwners.length }}）</el-button>
-        <el-table :data="directory" @selection-change="selectOwners">
-          <el-table-column v-if="canBatchRequest(capabilities)" type="selection" width="48" />
-          <el-table-column prop="displayName" label="教师" />
-          <el-table-column prop="majorName" label="专业" />
-          <el-table-column label="业务角色" min-width="180"><template #default="{ row }">{{ roleLabel(row.roleCodes) }}</template></el-table-column>
-          <el-table-column prop="title" label="职称" />
-          <el-table-column label="操作">
-            <template #default="{ row }"><el-button link type="primary" @click="openRequest(row.teacherId)">申请权限</el-button></template>
-          </el-table-column>
-        </el-table>
-        <el-pagination
-          v-model:current-page="pages.directory"
-          layout="prev, pager, next, total"
-          :page-size="pageSize"
-          :total="totals.directory"
-          @current-change="load"
-        />
-      </el-tab-pane>
-      <el-tab-pane v-if="capabilities?.canBrowseManagedScope" label="职责范围资料">
-        <el-form inline>
-          <el-form-item label="资料类别">
-            <el-select v-model="managedResourceType" style="width: 180px">
-              <el-option
-                v-for="[value, label] in resourceTypes"
-                :key="value"
-                :value="value"
-                :label="label"
-              />
-            </el-select>
-          </el-form-item>
-        </el-form>
-        <el-table :data="managedDirectory">
-          <el-table-column prop="displayName" label="教师" />
-          <el-table-column prop="majorName" label="专业" />
-          <el-table-column label="业务角色" min-width="180"><template #default="{ row }">{{ roleLabel(row.roleCodes) }}</template></el-table-column>
-          <el-table-column prop="title" label="职称" />
-          <el-table-column label="操作">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="openManagedResources(row)">查看允许资料</el-button>
+      <el-tab-pane label="申请权限">
+        <section class="tab-section">
+          <h3>可申请人员</h3>
+          <el-button
+            v-if="canBatchRequest(capabilities)"
+            type="primary"
+            :disabled="selectedOwners.length === 0"
+            @click="openBatchRequest"
+          >批量申请（{{ selectedOwners.length }}）</el-button>
+          <el-table :data="directory" @selection-change="selectOwners">
+            <el-table-column v-if="canBatchRequest(capabilities)" type="selection" width="48" />
+            <el-table-column prop="displayName" label="教师" />
+            <el-table-column prop="majorName" label="专业" />
+            <el-table-column label="业务角色" min-width="180"><template #default="{ row }">{{ roleLabel(row.roleCodes) }}</template></el-table-column>
+            <el-table-column prop="title" label="职称" />
+            <el-table-column label="操作">
+              <template #default="{ row }"><el-button link type="primary" @click="openRequest(row.teacherId)">申请权限</el-button></template>
+            </el-table-column>
+          </el-table>
+          <el-pagination
+            v-model:current-page="pages.directory"
+            layout="prev, pager, next, total"
+            :page-size="pageSize"
+            :total="totals.directory"
+            @current-change="load"
+          />
+        </section>
+
+        <section v-if="capabilities?.canBrowseManagedScope" class="tab-section">
+          <h3>职责范围资料</h3>
+          <el-form inline>
+            <el-form-item label="资料类别">
+              <el-select v-model="managedResourceType" style="width: 180px">
+                <el-option
+                  v-for="[value, label] in resourceTypes"
+                  :key="value"
+                  :value="value"
+                  :label="label"
+                />
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <el-table :data="managedDirectory">
+            <el-table-column prop="displayName" label="教师" />
+            <el-table-column prop="majorName" label="专业" />
+            <el-table-column label="业务角色" min-width="180"><template #default="{ row }">{{ roleLabel(row.roleCodes) }}</template></el-table-column>
+            <el-table-column prop="title" label="职称" />
+            <el-table-column label="操作">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openManagedResources(row)">查看允许资料</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination
+            v-model:current-page="pages.managed"
+            layout="prev, pager, next, total"
+            :page-size="pageSize"
+            :total="totals.managed"
+            @current-change="load"
+          />
+        </section>
+
+        <section class="tab-section">
+          <h3>我的申请</h3>
+          <el-table :data="mine">
+            <el-table-column label="资料类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
+            <el-table-column label="权限"><template #default="{ row }">{{ permissionLabel(row.permissionType) }}</template></el-table-column>
+            <el-table-column label="状态"><template #default="{ row }"><span class="pill" :class="'pill-' + statusTone(row.status)">{{ statusLabel(row.status) }}</span></template></el-table-column>
+            <el-table-column label="希望到期时间" min-width="180"><template #default="{ row }">{{ formatDate(row.requestedExpiresAt) }}</template></el-table-column>
+            <el-table-column label="操作"><template #default="{ row }"><el-button v-if="row.status === 'PENDING'" link type="danger" @click="cancel(row)">取消</el-button></template></el-table-column>
+            <template #empty>
+              <div class="table-empty">
+                <p class="table-empty-title">还没有提交过申请</p>
+                <p class="table-empty-hint">在上方「可申请人员」里找到对应教师，点「申请权限」即可发起。</p>
+              </div>
             </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination
-          v-model:current-page="pages.managed"
-          layout="prev, pager, next, total"
-          :page-size="pageSize"
-          :total="totals.managed"
-          @current-change="load"
-        />
+          </el-table>
+          <el-pagination v-model:current-page="pages.mine" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.mine" @current-change="load" />
+        </section>
       </el-tab-pane>
-      <el-tab-pane label="我的申请">
-        <el-table :data="mine">
-          <el-table-column label="资料类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
-          <el-table-column label="权限"><template #default="{ row }">{{ permissionLabel(row.permissionType) }}</template></el-table-column>
-          <el-table-column label="状态"><template #default="{ row }"><span class="pill" :class="'pill-' + statusTone(row.status)">{{ statusLabel(row.status) }}</span></template></el-table-column>
-          <el-table-column label="希望到期时间" min-width="180"><template #default="{ row }">{{ formatDate(row.requestedExpiresAt) }}</template></el-table-column>
-          <el-table-column label="操作"><template #default="{ row }"><el-button v-if="row.status === 'PENDING'" link type="danger" @click="cancel(row)">取消</el-button></template></el-table-column>
-        </el-table>
-        <el-pagination v-model:current-page="pages.mine" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.mine" @current-change="load" />
+
+      <el-tab-pane name="decide">
+        <template #label>
+          审批与授权<span v-if="totals.pending" class="pill pill-amber tab-count">{{ totals.pending }}</span>
+        </template>
+        <section class="tab-section">
+          <h3>待我审批</h3>
+          <el-table :data="pending">
+            <el-table-column prop="requesterTeacherId" label="申请教师 ID" />
+            <el-table-column label="资料类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
+            <el-table-column label="权限"><template #default="{ row }">{{ permissionLabel(row.permissionType) }}</template></el-table-column>
+            <el-table-column prop="purpose" label="用途" min-width="220" />
+            <el-table-column label="操作" width="150"><template #default="{ row }"><el-button link type="success" :loading="decisionSubmitting" :disabled="decisionSubmitting" @click="decide(row, true)">批准</el-button><el-button link type="danger" :disabled="decisionSubmitting" @click="decide(row, false)">拒绝</el-button></template></el-table-column>
+          </el-table>
+          <el-pagination v-model:current-page="pages.pending" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.pending" @current-change="load" />
+        </section>
+
+        <section class="tab-section">
+          <h3>授权记录</h3>
+          <el-table :data="grants">
+            <el-table-column label="权限"><template #default="{ row }">{{ permissionLabel(row.permissionType) }}</template></el-table-column>
+            <el-table-column label="资料类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
+            <el-table-column prop="resourceName" label="资料/附件" min-width="220" />
+            <el-table-column label="资源状态"><template #default="{ row }">{{ statusLabel(row.resourceStatus) }}</template></el-table-column>
+            <el-table-column label="到期时间"><template #default="{ row }">{{ formatDate(row.expiresAt) }}</template></el-table-column>
+            <el-table-column label="操作" min-width="180"><template #default="{ row }"><el-button v-if="grantAction(row)" link type="primary" :disabled="row.resourceStatus !== 'AVAILABLE'" @click="openGranted(row)">{{ grantAction(row) === 'DOWNLOAD' ? '下载' : '预览' }}</el-button><el-button v-if="!row.revokedAt && row.ownerTeacherId === authStore.user?.teacherId" link type="danger" @click="revoke(row)">提前撤销</el-button></template></el-table-column>
+          </el-table>
+          <el-pagination v-model:current-page="pages.grants" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.grants" @current-change="load" />
+        </section>
       </el-tab-pane>
-      <el-tab-pane label="待我审批">
-        <el-table :data="pending">
-          <el-table-column prop="requesterTeacherId" label="申请教师 ID" />
-          <el-table-column label="资料类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
-          <el-table-column label="权限"><template #default="{ row }">{{ permissionLabel(row.permissionType) }}</template></el-table-column>
-          <el-table-column prop="purpose" label="用途" min-width="220" />
-          <el-table-column label="操作" width="150"><template #default="{ row }"><el-button link type="success" :loading="decisionSubmitting" :disabled="decisionSubmitting" @click="decide(row, true)">批准</el-button><el-button link type="danger" :disabled="decisionSubmitting" @click="decide(row, false)">拒绝</el-button></template></el-table-column>
-        </el-table>
-        <el-pagination v-model:current-page="pages.pending" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.pending" @current-change="load" />
-      </el-tab-pane>
-      <el-tab-pane label="授权记录">
-        <el-table :data="grants">
-          <el-table-column label="权限"><template #default="{ row }">{{ permissionLabel(row.permissionType) }}</template></el-table-column>
-          <el-table-column label="资料类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
-          <el-table-column prop="resourceName" label="资料/附件" min-width="220" />
-          <el-table-column label="资源状态"><template #default="{ row }">{{ statusLabel(row.resourceStatus) }}</template></el-table-column>
-          <el-table-column label="到期时间"><template #default="{ row }">{{ formatDate(row.expiresAt) }}</template></el-table-column>
-          <el-table-column label="操作" min-width="180"><template #default="{ row }"><el-button v-if="grantAction(row)" link type="primary" :disabled="row.resourceStatus !== 'AVAILABLE'" @click="openGranted(row)">{{ grantAction(row) === 'DOWNLOAD' ? '下载' : '预览' }}</el-button><el-button v-if="!row.revokedAt && row.ownerTeacherId === authStore.user?.teacherId" link type="danger" @click="revoke(row)">提前撤销</el-button></template></el-table-column>
-        </el-table>
-        <el-pagination v-model:current-page="pages.grants" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.grants" @current-change="load" />
-      </el-tab-pane>
-      <el-tab-pane label="我的资料访问记录">
-        <el-table :data="history">
-          <el-table-column label="时间" min-width="180"><template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template></el-table-column>
-          <el-table-column label="操作"><template #default="{ row }">{{ operationLabel(row.operationType) }}</template></el-table-column>
-          <el-table-column prop="actorDisplayName" label="使用人" />
-          <el-table-column label="类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
-          <el-table-column prop="resourceName" label="资料/附件" min-width="220" />
-          <el-table-column prop="purpose" label="用途" min-width="180" />
-          <el-table-column label="结果"><template #default="{ row }">{{ row.success ? '成功' : '失败' }}</template></el-table-column>
-        </el-table>
-        <el-pagination v-model:current-page="pages.audits" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.audits" @current-change="load" />
-      </el-tab-pane>
-      <el-tab-pane label="我的附件权限">
-        <p class="policy-hint">开关改动后立即写入，无需再点保存。关闭“查看”后，他人连预览也无法打开。</p>
-        <el-table :data="attachmentPolicies">
-          <el-table-column prop="originalName" label="附件" min-width="220" />
-          <el-table-column label="资料类别" width="140">
-            <template #default="{ row }">{{ businessTypeLabel(row.businessType) }}</template>
-          </el-table-column>
-          <el-table-column label="查看" width="110">
-            <template #default="{ row }">
-              <el-switch
-                v-model="row.viewAllowed"
-                :loading="isSavingPolicy(row, 'viewAllowed')"
-                :disabled="isSavingPolicy(row, 'viewAllowed')"
-                @change="value => savePolicy(row, 'viewAllowed', value)"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="下载申请" width="110">
-            <template #default="{ row }">
-              <el-switch
-                v-model="row.downloadAllowed"
-                :loading="isSavingPolicy(row, 'downloadAllowed')"
-                :disabled="isSavingPolicy(row, 'downloadAllowed')"
-                @change="value => savePolicy(row, 'downloadAllowed', value)"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="AI 使用申请" width="120">
-            <template #default="{ row }">
-              <el-switch
-                v-model="row.aiUseAllowed"
-                :loading="isSavingPolicy(row, 'aiUseAllowed')"
-                :disabled="isSavingPolicy(row, 'aiUseAllowed')"
-                @change="value => savePolicy(row, 'aiUseAllowed', value)"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="保存状态" width="100">
-            <template #default="{ row }">
-              <span :class="['policy-state', { saving: isRowSaving(row) }]">{{ policyStatus(row) }}</span>
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination v-model:current-page="pages.attachments" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.attachments" @current-change="load" />
+
+      <el-tab-pane label="权限与记录">
+        <section class="tab-section">
+          <h3>我的附件权限</h3>
+          <p class="policy-hint">开关改动后立即写入，无需再点保存。关闭“查看”后，他人连预览也无法打开。</p>
+          <el-table :data="attachmentPolicies">
+            <el-table-column prop="originalName" label="附件" min-width="220" />
+            <el-table-column label="资料类别" width="140">
+              <template #default="{ row }">{{ businessTypeLabel(row.businessType) }}</template>
+            </el-table-column>
+            <el-table-column label="查看" width="110">
+              <template #default="{ row }">
+                <el-switch
+                  v-model="row.viewAllowed"
+                  :loading="isSavingPolicy(row, 'viewAllowed')"
+                  :disabled="isSavingPolicy(row, 'viewAllowed')"
+                  @change="value => savePolicy(row, 'viewAllowed', value)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="下载申请" width="110">
+              <template #default="{ row }">
+                <el-switch
+                  v-model="row.downloadAllowed"
+                  :loading="isSavingPolicy(row, 'downloadAllowed')"
+                  :disabled="isSavingPolicy(row, 'downloadAllowed')"
+                  @change="value => savePolicy(row, 'downloadAllowed', value)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="AI 使用申请" width="120">
+              <template #default="{ row }">
+                <el-switch
+                  v-model="row.aiUseAllowed"
+                  :loading="isSavingPolicy(row, 'aiUseAllowed')"
+                  :disabled="isSavingPolicy(row, 'aiUseAllowed')"
+                  @change="value => savePolicy(row, 'aiUseAllowed', value)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column label="保存状态" width="100">
+              <template #default="{ row }">
+                <span :class="['policy-state', { saving: isRowSaving(row) }]">{{ policyStatus(row) }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination v-model:current-page="pages.attachments" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.attachments" @current-change="load" />
+        </section>
+
+        <section class="tab-section">
+          <h3>我的资料访问记录</h3>
+          <el-table :data="history">
+            <el-table-column label="时间" min-width="180"><template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template></el-table-column>
+            <el-table-column label="操作"><template #default="{ row }">{{ operationLabel(row.operationType) }}</template></el-table-column>
+            <el-table-column prop="actorDisplayName" label="使用人" />
+            <el-table-column label="类别"><template #default="{ row }">{{ resourceTypeLabel(row.resourceType) }}</template></el-table-column>
+            <el-table-column prop="resourceName" label="资料/附件" min-width="220" />
+            <el-table-column prop="purpose" label="用途" min-width="180" />
+            <el-table-column label="结果"><template #default="{ row }">{{ row.success ? '成功' : '失败' }}</template></el-table-column>
+          </el-table>
+          <el-pagination v-model:current-page="pages.audits" layout="prev, pager, next, total" :page-size="pageSize" :total="totals.audits" @current-change="load" />
+        </section>
       </el-tab-pane>
     </el-tabs>
     <el-dialog v-model="requestDialog" title="申请资料权限" width="520px">
@@ -630,6 +658,26 @@ onMounted(load)
 
 <style scoped>
 .resource-option { margin-bottom: 10px; }
+
+/* 合并页签后每个页签里有多段内容，段间用发丝线分开 */
+.tab-section + .tab-section {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.tab-section h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.tab-count {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
 .policy-hint {
   margin: 0 0 16px;
   color: var(--text-muted);
@@ -640,4 +688,9 @@ onMounted(load)
   color: var(--text-muted);
 }
 .policy-state.saving { color: var(--link); }
+
+/* 空表格给出下一步，而不是只有一句「暂无数据」 */
+.table-empty { padding: 22px 16px; text-align: center; }
+.table-empty-title { margin: 0 0 6px; font-size: 14px; color: var(--text-strong); }
+.table-empty-hint { margin: 0; font-size: 13px; color: var(--text-muted); }
 </style>

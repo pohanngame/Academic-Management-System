@@ -595,6 +595,40 @@ function handleLogout() {
   letter-spacing: 0.06em;
 }
 
+/* 分组改成可折叠后，标题行的尺寸与菜单项保持一致，展开时才不跳 */
+.sidebar-menu :deep(.el-sub-menu__title) {
+  height: 42px;
+  line-height: 42px;
+  margin: 2px 8px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--text-body);
+}
+
+.sidebar-menu :deep(.el-sub-menu__title:hover) {
+  background: var(--surface-hover);
+  color: var(--ink-academic);
+}
+
+.sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  color: var(--ink-academic);
+  font-weight: 600;
+}
+
+.sidebar-menu :deep(.el-sub-menu .el-menu) {
+  background: transparent;
+}
+
+.sidebar-menu :deep(.el-menu--collapse .el-sub-menu__title) {
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.sidebar-menu :deep(.el-menu--collapse .el-sub-menu__title .el-icon) {
+  margin-right: 0;
+}
+
 .sidebar-menu :deep(.el-menu--collapse) {
   width: 100%;
 }
@@ -638,16 +672,20 @@ function handleLogout() {
 </style>
 
 <style>
-/* 分组色点：给二十项菜单一个可扫读的层级，颜色只出现在 5px 的圆点上 */
+/* 分组色点：给折叠分组一个可扫读的层级，颜色只出现在 10px 的短横上 */
 .sidebar-menu .grp .el-menu-item-group__title,
-.nav-drawer .grp .el-menu-item-group__title {
+.nav-drawer .grp .el-menu-item-group__title,
+.sidebar-menu .grp > .el-sub-menu__title,
+.nav-drawer .grp > .el-sub-menu__title {
   display: flex;
   align-items: center;
   gap: 7px;
 }
 
 .sidebar-menu .grp .el-menu-item-group__title::before,
-.nav-drawer .grp .el-menu-item-group__title::before {
+.nav-drawer .grp .el-menu-item-group__title::before,
+.sidebar-menu .grp > .el-sub-menu__title::before,
+.nav-drawer .grp > .el-sub-menu__title::before {
   content: '';
   flex: 0 0 auto;
   width: 10px;

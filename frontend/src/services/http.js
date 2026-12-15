@@ -1,5 +1,7 @@
 import axios from 'axios'
 
+import { localizeApiError } from '../utils/errorMessage'
+
 export const http = axios.create({
   baseURL: '/api',
   timeout: 15000
@@ -22,6 +24,7 @@ http.interceptors.response.use(
         window.location.href = '/login'
       }
     }
+    localizeApiError(error)
     return Promise.reject(error)
   }
 )

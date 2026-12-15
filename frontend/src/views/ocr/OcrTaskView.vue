@@ -24,6 +24,8 @@ const currentTask = ref(null)
 const selectedResultIds = ref([])
 const editorVisible = ref(false)
 const editingResultId = ref(null)
+/* 编辑弹窗里「更多字段」的展开状态：技术项默认收起，别把 15 个输入框一次摊开 */
+const morePanels = ref([])
 
 const createForm = reactive({
   targetType: 'PAPER',
@@ -166,11 +168,16 @@ function fileLabel(file) {
   return `${file.originalName} (${Math.ceil(file.fileSize / 1024)} KB)`
 }
 
+const MORE_FIELDS = ['publicationType', 'doi', 'volume', 'issue', 'pages', 'publisher', 'url', 'keywords',
+  'patentType', 'applicationDate', 'authorizationDate', 'inventors', 'certificateType', 'abstractText', 'description']
+
 function openEditor(result) {
   editingResultId.value = result.id
   Object.keys(resultForm).forEach((key) => {
     resultForm[key] = result[key] ?? ''
   })
+  /* 识别出来的技术项（DOI/卷期/页码…）默认收起，但已有值就展开，避免藏着不一致 */
+  morePanels.value = MORE_FIELDS.some((key) => String(resultForm[key] ?? '').trim()) ? ['more'] : []
   editorVisible.value = true
 }
 
@@ -397,32 +404,8 @@ onMounted(async () => {
           <el-form-item v-if="shouldShowField('publicationName')" label="期刊/会议/出版物">
             <el-input v-model="resultForm.publicationName" />
           </el-form-item>
-          <el-form-item v-if="shouldShowField('publicationType')" label="成果类型">
-            <el-input v-model="resultForm.publicationType" />
-          </el-form-item>
           <el-form-item v-if="shouldShowField('publishYear')" label="发表年份">
             <el-input-number v-model="resultForm.publishYear" :min="0" :max="9999" controls-position="right" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('doi')" label="DOI">
-            <el-input v-model="resultForm.doi" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('volume')" label="卷">
-            <el-input v-model="resultForm.volume" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('issue')" label="期">
-            <el-input v-model="resultForm.issue" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('pages')" label="页码">
-            <el-input v-model="resultForm.pages" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('publisher')" label="出版社">
-            <el-input v-model="resultForm.publisher" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('url')" label="URL">
-            <el-input v-model="resultForm.url" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('keywords')" label="关键词">
-            <el-input v-model="resultForm.keywords" />
           </el-form-item>
           <el-form-item v-if="shouldShowField('patentName')" label="专利名称">
             <el-input v-model="resultForm.patentName" />
@@ -430,26 +413,11 @@ onMounted(async () => {
           <el-form-item v-if="shouldShowField('patentNumber')" label="专利号">
             <el-input v-model="resultForm.patentNumber" />
           </el-form-item>
-          <el-form-item v-if="shouldShowField('patentType')" label="专利类型">
-            <el-input v-model="resultForm.patentType" />
-          </el-form-item>
           <el-form-item v-if="shouldShowField('patentStatus')" label="状态">
             <el-input v-model="resultForm.patentStatus" />
           </el-form-item>
-          <el-form-item v-if="shouldShowField('applicationDate')" label="申请日期">
-            <el-date-picker v-model="resultForm.applicationDate" type="date" value-format="YYYY-MM-DD" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('authorizationDate')" label="授权日期">
-            <el-date-picker v-model="resultForm.authorizationDate" type="date" value-format="YYYY-MM-DD" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('inventors')" label="发明人">
-            <el-input v-model="resultForm.inventors" type="textarea" :rows="3" />
-          </el-form-item>
           <el-form-item v-if="shouldShowField('certificateName')" label="证书名称">
             <el-input v-model="resultForm.certificateName" />
-          </el-form-item>
-          <el-form-item v-if="shouldShowField('certificateType')" label="证书类型">
-            <el-input v-model="resultForm.certificateType" />
           </el-form-item>
           <el-form-item v-if="shouldShowField('issuingAuthority')" label="颁发机构">
             <el-input v-model="resultForm.issuingAuthority" />
@@ -458,12 +426,57 @@ onMounted(async () => {
             <el-date-picker v-model="resultForm.issueDate" type="date" value-format="YYYY-MM-DD" />
           </el-form-item>
         </div>
-        <el-form-item v-if="shouldShowField('abstractText')" label="摘要">
-          <el-input v-model="resultForm.abstractText" type="textarea" :rows="4" />
-        </el-form-item>
-        <el-form-item v-if="shouldShowField('description')" label="说明">
-          <el-input v-model="resultForm.description" type="textarea" :rows="4" />
-        </el-form-item>
+        <el-collapse v-model="morePanels" class="more-fields">
+          <el-collapse-item title="更多字段（识别常有偏差，核对后再改）" name="more">
+            <div class="form-grid">
+              <el-form-item v-if="shouldShowField('publicationType')" label="成果类型">
+                <el-input v-model="resultForm.publicationType" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('doi')" label="DOI">
+                <el-input v-model="resultForm.doi" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('volume')" label="卷">
+                <el-input v-model="resultForm.volume" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('issue')" label="期">
+                <el-input v-model="resultForm.issue" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('pages')" label="页码">
+                <el-input v-model="resultForm.pages" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('publisher')" label="出版社">
+                <el-input v-model="resultForm.publisher" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('url')" label="URL">
+                <el-input v-model="resultForm.url" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('keywords')" label="关键词">
+                <el-input v-model="resultForm.keywords" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('patentType')" label="专利类型">
+                <el-input v-model="resultForm.patentType" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('applicationDate')" label="申请日期">
+                <el-date-picker v-model="resultForm.applicationDate" type="date" value-format="YYYY-MM-DD" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('authorizationDate')" label="授权日期">
+                <el-date-picker v-model="resultForm.authorizationDate" type="date" value-format="YYYY-MM-DD" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('inventors')" label="发明人">
+                <el-input v-model="resultForm.inventors" type="textarea" :rows="3" />
+              </el-form-item>
+              <el-form-item v-if="shouldShowField('certificateType')" label="证书类型">
+                <el-input v-model="resultForm.certificateType" />
+              </el-form-item>
+            </div>
+            <el-form-item v-if="shouldShowField('abstractText')" label="摘要">
+              <el-input v-model="resultForm.abstractText" type="textarea" :rows="4" />
+            </el-form-item>
+            <el-form-item v-if="shouldShowField('description')" label="说明">
+              <el-input v-model="resultForm.description" type="textarea" :rows="4" />
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
       <template #footer>
         <el-button @click="editorVisible = false">取消</el-button>
@@ -504,6 +517,15 @@ h3 {
 .raw-text {
   margin-top: 18px;
 }
+
+.more-fields {
+  margin: 4px 0 12px;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: none;
+}
+
+.more-fields :deep(.el-collapse-item__header) { font-size: 14px; color: var(--text-muted); }
+.more-fields :deep(.el-collapse-item__content) { padding-bottom: 0; }
 
 pre {
   white-space: pre-wrap;

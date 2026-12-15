@@ -105,6 +105,8 @@ async function loadRecords() {
     ])
     records.value = recordList
     policies.value = Object.fromEntries(policyList.map((item) => [item.resourceId, item]))
+    savingPolicyKeys.value.clear()
+    savedPolicyKeys.value.clear()
   } catch (error) {
     ElMessage.error(error.response?.data?.message || `加载${config.value.title}失败`)
   } finally {
@@ -112,19 +114,56 @@ async function loadRecords() {
   }
 }
 
-async function savePolicies() {
+/* 内部访问开关改动即写库，不再依赖顶部「保存内部权限」——少一步，也不会忘点后静默丢失 */
+const policyFieldLabels = {
+  viewAllowed: '查看权限',
+  downloadAllowed: '下载申请开关',
+  aiUseAllowed: 'AI 使用申请开关'
+}
+const savingPolicyKeys = ref(new Set())
+const savedPolicyKeys = ref(new Set())
+
+function policyKey(row, field) {
+  return `${row.id}:${field}`
+}
+
+function isSavingPolicy(row, field) {
+  return savingPolicyKeys.value.has(policyKey(row, field))
+}
+
+function isRowSaving(row) {
+  return Object.keys(policyFieldLabels).some((field) => savingPolicyKeys.value.has(policyKey(row, field)))
+}
+
+function policyStatus(row) {
+  const keys = Object.keys(policyFieldLabels).map((field) => policyKey(row, field))
+  if (keys.some((key) => savingPolicyKeys.value.has(key))) return '保存中…'
+  if (keys.some((key) => savedPolicyKeys.value.has(key))) return '已保存'
+  return ''
+}
+
+async function savePolicy(row, field, nextValue) {
+  const key = policyKey(row, field)
+  if (savingPolicyKeys.value.has(key)) return
+  const current = policies.value[row.id]
+  if (!current) return
+  savingPolicyKeys.value.add(key)
+  savedPolicyKeys.value.delete(key)
   try {
-    await updateResourcePolicies(records.value.map((record) => ({
+    await updateResourcePolicies([{
       resourceType: accessResourceTypes[blockType.value],
-      resourceId: record.id,
-      viewAllowed: Boolean(policies.value[record.id]?.viewAllowed),
-      downloadAllowed: Boolean(policies.value[record.id]?.downloadAllowed),
-      aiUseAllowed: Boolean(policies.value[record.id]?.aiUseAllowed)
-    })))
-    ElMessage.success('内部访问权限已保存')
-    await loadRecords()
+      resourceId: row.id,
+      viewAllowed: Boolean(current.viewAllowed),
+      downloadAllowed: Boolean(current.downloadAllowed),
+      aiUseAllowed: Boolean(current.aiUseAllowed)
+    }])
+    savedPolicyKeys.value.add(key)
+    ElMessage.success(`${policyFieldLabels[field]}已更新`)
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || '保存内部访问权限失败')
+    current[field] = !nextValue
+    ElMessage.error(error.response?.data?.message || '保存内部访问权限失败，开关已还原')
+  } finally {
+    savingPolicyKeys.value.delete(key)
   }
 }
 
@@ -191,8 +230,9 @@ onMounted(() => {
       <div>
         <h2>{{ config.title }}</h2>
         <p>{{ config.description }}</p>
+        <p class="header-hint">行内「查看 / 下载 / AI」开关改动后立即保存；关闭权限会撤销对应的有效授权。</p>
       </div>
-      <div><el-button @click="savePolicies">保存内部权限</el-button><el-button type="primary" @click="openCreateDialog">新增</el-button></div>
+      <div><el-button type="primary" @click="openCreateDialog">新增</el-button></div>
     </header>
 
     <el-table v-loading="loading" :data="records" border>
@@ -215,9 +255,30 @@ onMounted(() => {
       <el-table-column label="内部访问" min-width="250">
         <template #default="{ row }">
           <div v-if="policies[row.id]" class="policy-switches">
-            <el-switch v-model="policies[row.id].viewAllowed" active-text="查看" />
-            <el-switch v-model="policies[row.id].downloadAllowed" active-text="可申请下载" />
-            <el-switch v-model="policies[row.id].aiUseAllowed" active-text="可申请 AI" />
+            <el-switch
+              v-model="policies[row.id].viewAllowed"
+              :loading="isSavingPolicy(row, 'viewAllowed')"
+              :disabled="isSavingPolicy(row, 'viewAllowed')"
+              active-text="查看"
+              @change="value => savePolicy(row, 'viewAllowed', value)"
+            />
+            <el-switch
+              v-model="policies[row.id].downloadAllowed"
+              :loading="isSavingPolicy(row, 'downloadAllowed')"
+              :disabled="isSavingPolicy(row, 'downloadAllowed')"
+              active-text="可申请下载"
+              @change="value => savePolicy(row, 'downloadAllowed', value)"
+            />
+            <el-switch
+              v-model="policies[row.id].aiUseAllowed"
+              :loading="isSavingPolicy(row, 'aiUseAllowed')"
+              :disabled="isSavingPolicy(row, 'aiUseAllowed')"
+              active-text="可申请 AI"
+              @change="value => savePolicy(row, 'aiUseAllowed', value)"
+            />
+            <span v-if="policyStatus(row)" class="policy-state" :class="{ saving: isRowSaving(row) }">
+              {{ policyStatus(row) }}
+            </span>
           </div>
         </template>
       </el-table-column>
@@ -276,6 +337,9 @@ onMounted(() => {
   align-items: flex-start;
   gap: 4px;
 }
+.policy-state { font-size: 12px; color: var(--text-muted); }
+.policy-state.saving { color: var(--link); }
+.header-hint { margin: 6px 0 0; font-size: 12px; color: var(--text-muted); }
 .form-row {
   display: flex;
   gap: 24px;

@@ -1,11 +1,13 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 
 import { batchDeleteRecords, batchUpdateRecords, createRecord, listRecord, reorderRecords, updateRecord } from '../../services/academicRecords'
 import { cancelOcrTask, confirmCertificateOcrTask, retryOcrTask, updateOcrResult, uploadCertificateOcr } from '../../services/ocrTasks'
 import { buildBatchPatch, canReorderRecordCount, moveAdjacent, normalizeSelectedIds } from './achievementListRules'
+import { EMPTY_PAPER_FILTER, applyPaperQuery, hasActivePaperFilter } from './achievementFilterRules'
 import {
   confirmPaperRatings,
   getJournalMetricSuggestions,
@@ -29,6 +31,7 @@ import {
   uploadFile
 } from '../../services/files'
 import { statusTone, visibilityTone } from '../../utils/statusTone'
+import RecordFieldItem from './RecordFieldItem.vue'
 
 /* 评级列只在这三种取值上有话说；色调由 statusTone 决定，文案留在这里 */
 const metricStatusLabels = {
@@ -41,6 +44,7 @@ const route = useRoute()
 const loading = ref(false)
 const saving = ref(false)
 const drawerVisible = ref(false)
+const drawerRef = ref()
 const editingId = ref(null)
 const records = ref([])
 const attachments = ref([])
@@ -70,11 +74,47 @@ const quickOcrTask = ref(null)
 const quickOcrForm = reactive({ certificateName: '', certificateType: '', issuingAuthority: '', issueDate: '', description: '', competitionCategory: 'SECOND_CLASS' })
 let venueSearchTimer
 const reorderSupported = computed(() => canReorderRecordCount(records.value.length))
-const totalPages = computed(() => Math.max(1, Math.ceil(records.value.length / pageSize.value)))
+/* 论文的筛选与排序只改展示顺序，records 保持后端返回的原样——上移下移按那个顺序提交 */
+const paperFilter = reactive({ ...EMPTY_PAPER_FILTER })
+const paperSort = reactive({ prop: '', order: '' })
+const listIsQueried = computed(() => hasActivePaperFilter(paperFilter) || Boolean(paperSort.prop))
+const visibleRecords = computed(() => recordType.value === 'papers'
+  ? applyPaperQuery(records.value, paperFilter, paperSort)
+  : records.value)
+const totalPages = computed(() => Math.max(1, Math.ceil(visibleRecords.value.length / pageSize.value)))
 const pagedRecords = computed(() => {
   const start = (page.value - 1) * pageSize.value
-  return records.value.slice(start, start + pageSize.value)
+  return visibleRecords.value.slice(start, start + pageSize.value)
 })
+const sortableColumns = ['publishYear', 'journalImpactFactor', 'jcrQuartile']
+/* 载体已经从独立一列并进「期刊/会议/出版物名称」单元格里的小标签，表格少一列 */
+const visibleColumns = computed(() => (recordType.value === 'papers'
+  ? config.value.columns.filter((column) => column !== 'venueType')
+  : config.value.columns))
+/* 列宽按内容分级：标题类给宽，指标类够放字符即可，宽表才不至于 2 倍横向滚动 */
+const columnWidths = {
+  title: 220,
+  authors: 150,
+  publicationName: 170,
+  projectName: 200,
+  courseName: 190,
+  patentName: 190,
+  certificateName: 170,
+  issuingAuthority: 150,
+  source: 130,
+  className: 130
+}
+function columnWidth(column) {
+  return columnWidths[column] ?? 120
+}
+/* 这三列在窄屏会落到横向滚动区外，筛选栏给一个等价入口；两边共用一个排序状态 */
+const sortOptions = [
+  { value: 'publishYear:descending', label: '年份：新→旧' },
+  { value: 'publishYear:ascending', label: '年份：旧→新' },
+  { value: 'journalImpactFactor:descending', label: '影响因子：高→低' },
+  { value: 'jcrQuartile:ascending', label: 'JCR 分区：Q1 优先' }
+]
+const sortSelectValue = computed(() => (paperSort.prop ? `${paperSort.prop}:${paperSort.order}` : ''))
 
 const configs = {
   projects: {
@@ -108,11 +148,11 @@ const configs = {
   papers: {
     title: '论文/学术成果',
     description: '维护论文、会议论文、书籍章节等学术成果基础信息。',
+    /* more: true 的字段收进抽屉里的「更多信息」，避免 23 个输入框一次摊开 */
     fields: [
       { key: 'title', label: '成果标题', required: true },
       { key: 'authors', label: '作者', type: 'textarea' },
       { key: 'publicationName', label: '期刊/会议/出版物名称' },
-      { key: 'publicationType', label: '成果类型' },
       {
         key: 'venueType', label: '发表载体', type: 'select', defaultValue: 'UNKNOWN',
         options: [
@@ -121,27 +161,28 @@ const configs = {
           { value: 'CONFERENCE', label: '会议论文' }
         ]
       },
-      { key: 'venueAbbreviation', label: '标准简称' },
-      { key: 'issn', label: 'ISSN', visibleWhen: (value) => value.venueType === 'JOURNAL' },
-      { key: 'eissn', label: 'eISSN', visibleWhen: (value) => value.venueType === 'JOURNAL' },
-      { key: 'jcrDataYear', label: 'JCR 数据年度', type: 'number', precision: 0, step: 1, visibleWhen: (value) => value.venueType === 'JOURNAL' },
-      { key: 'journalImpactFactor', label: 'Journal Impact Factor', type: 'number', precision: 6, step: 0.1, visibleWhen: (value) => value.venueType === 'JOURNAL' },
+      { key: 'publishYear', label: '发表年份', type: 'number', precision: 0, step: 1 },
+      { key: 'publicationType', label: '成果类型', more: true },
+      { key: 'venueAbbreviation', label: '标准简称', more: true },
+      { key: 'doi', label: 'DOI', more: true },
+      { key: 'volume', label: '卷', more: true },
+      { key: 'issue', label: '期', more: true },
+      { key: 'pages', label: '页码', more: true },
+      { key: 'publisher', label: '出版社', more: true },
+      { key: 'url', label: 'URL', more: true },
+      { key: 'issn', label: 'ISSN', more: true, visibleWhen: (value) => value.venueType === 'JOURNAL' },
+      { key: 'eissn', label: 'eISSN', more: true, visibleWhen: (value) => value.venueType === 'JOURNAL' },
+      { key: 'jcrDataYear', label: 'JCR 数据年度', type: 'number', precision: 0, step: 1, more: true, visibleWhen: (value) => value.venueType === 'JOURNAL' },
+      { key: 'journalImpactFactor', label: 'Journal Impact Factor', type: 'number', precision: 6, step: 0.1, more: true, visibleWhen: (value) => value.venueType === 'JOURNAL' },
       {
-        key: 'jcrQuartile', label: 'JCR 分区', type: 'select', visibleWhen: (value) => value.venueType === 'JOURNAL',
+        key: 'jcrQuartile', label: 'JCR 分区', type: 'select', more: true, visibleWhen: (value) => value.venueType === 'JOURNAL',
         options: ['Q1', 'Q2', 'Q3', 'Q4'].map((value) => ({ value, label: value }))
       },
-      { key: 'jcrSubject', label: 'JCR 学科', visibleWhen: (value) => value.venueType === 'JOURNAL' },
-      { key: 'metricSourceDescription', label: '指标来源说明', visibleWhen: (value) => value.venueType === 'JOURNAL' },
-      { key: 'metricSourceUrl', label: '指标来源 URL（后端不会访问）', visibleWhen: (value) => value.venueType === 'JOURNAL' },
-      { key: 'publishYear', label: '发表年份', type: 'number', precision: 0, step: 1 },
-      { key: 'doi', label: 'DOI' },
-      { key: 'volume', label: '卷' },
-      { key: 'issue', label: '期' },
-      { key: 'pages', label: '页码' },
-      { key: 'publisher', label: '出版社' },
-      { key: 'url', label: 'URL' },
-      { key: 'abstractText', label: '摘要', type: 'textarea', rows: 5 },
-      { key: 'keywords', label: '关键词' }
+      { key: 'jcrSubject', label: 'JCR 学科', more: true, visibleWhen: (value) => value.venueType === 'JOURNAL' },
+      { key: 'metricSourceDescription', label: '指标来源说明', more: true, visibleWhen: (value) => value.venueType === 'JOURNAL' },
+      { key: 'metricSourceUrl', label: '指标来源 URL（后端不会访问）', more: true, visibleWhen: (value) => value.venueType === 'JOURNAL' },
+      { key: 'abstractText', label: '摘要', type: 'textarea', rows: 5, more: true },
+      { key: 'keywords', label: '关键词', more: true }
     ],
     columns: ['title', 'authors', 'publicationName', 'venueType', 'ccfRank', 'jcrQuartile', 'journalImpactFactor', 'publishYear']
   },
@@ -186,6 +227,10 @@ const configs = {
 
 const recordType = computed(() => route.meta.recordType)
 const config = computed(() => configs[recordType.value])
+/* 核心字段直接展开，「更多信息」默认收起；只有 papers 配了 more 标记 */
+const coreFields = computed(() => config.value.fields.filter((field) => !field.more))
+const moreFields = computed(() => config.value.fields.filter((field) => field.more))
+const morePanels = ref([])
 const attachmentBusinessTypes = {
   papers: 'PAPER',
   patents: 'PATENT',
@@ -201,9 +246,29 @@ const accessResourceTypes = {
 const supportsAttachments = computed(() => Boolean(attachmentBusinessTypes[recordType.value]))
 
 const form = reactive({})
+/* 提交前就地标注必填项，不再只靠顶部 toast 说一句「不能为空」 */
+const fieldErrors = reactive({})
+/* 判断抽屉关闭时是否存在未保存改动 */
+const initialSnapshot = ref('')
+
+function formSnapshot() {
+  const data = {}
+  for (const field of config.value.fields) data[field.key] = form[field.key] ?? ''
+  return JSON.stringify({
+    data,
+    isPublic: form.isPublic,
+    ccfReferenceId: form.ccfReferenceId,
+    manualCcfRank: form.manualCcfRank,
+    manualCcfCategoryId: form.manualCcfCategoryId,
+    manualCcfCategoryName: form.manualCcfCategoryName
+  })
+}
+
+const hasUnsavedChanges = computed(() => drawerVisible.value && formSnapshot() !== initialSnapshot.value)
 
 function resetForm(record = null) {
   Object.keys(form).forEach((key) => delete form[key])
+  Object.keys(fieldErrors).forEach((key) => delete fieldErrors[key])
   for (const field of config.value.fields) {
     form[field.key] = record?.[field.key] ?? field.defaultValue ?? (field.type === 'number' ? null : '')
   }
@@ -220,6 +285,9 @@ function resetForm(record = null) {
   metricSuggestions.value = []
   selectedVenueName.value = record?.ccfReferenceId ? (record.publicationName || '') : ''
   selectedVenueType.value = record?.ccfReferenceId ? (record.venueType || '') : ''
+  /* 编辑已有记录时展开「更多信息」，避免已填内容藏在折叠区里 */
+  morePanels.value = record && moreFields.value.length ? ['more'] : []
+  initialSnapshot.value = formSnapshot()
 }
 
 function buildPayload() {
@@ -268,6 +336,7 @@ function selectVenueMatch(match) {
   form.manualCcfCategoryName = null
   form.publicationName = match.standardName
   form.venueAbbreviation = match.abbreviation || ''
+  revealMoreFields()
 }
 
 async function loadMetricSuggestions() {
@@ -295,6 +364,14 @@ function selectMetricSuggestion(suggestion) {
   form.metricSourceDescription = suggestion.sourceName
   form.metricSourceUrl = suggestion.sourceUrl
   form.metricConfirmed = false
+  revealMoreFields()
+}
+
+/* 采纳的建议值写在「更多信息」里，展开才看得见改动 */
+function revealMoreFields() {
+  if (moreFields.value.length && !morePanels.value.includes('more')) {
+    morePanels.value = [...morePanels.value, 'more']
+  }
 }
 
 async function openBulkPreview(page = 1) {
@@ -336,6 +413,8 @@ async function loadRecords() {
     records.value = recordList
     if (page.value > totalPages.value) page.value = totalPages.value
     policies.value = Object.fromEntries(policyList.map((item) => [item.resourceId, item]))
+    savingPolicyKeys.value.clear()
+    savedPolicyKeys.value.clear()
   } catch (error) {
     ElMessage.error(error.response?.data?.message || `加载${config.value.title}失败`)
   } finally {
@@ -343,19 +422,56 @@ async function loadRecords() {
   }
 }
 
-async function savePolicies() {
+/* 内部访问开关改动即写库，不再依赖顶部「保存内部权限」——少一步，也不会忘点后静默丢失 */
+const policyFieldLabels = {
+  viewAllowed: '查看权限',
+  downloadAllowed: '下载申请开关',
+  aiUseAllowed: 'AI 使用申请开关'
+}
+const savingPolicyKeys = ref(new Set())
+const savedPolicyKeys = ref(new Set())
+
+function policyKey(row, field) {
+  return `${row.id}:${field}`
+}
+
+function isSavingPolicy(row, field) {
+  return savingPolicyKeys.value.has(policyKey(row, field))
+}
+
+function isRowSaving(row) {
+  return Object.keys(policyFieldLabels).some((field) => savingPolicyKeys.value.has(policyKey(row, field)))
+}
+
+function policyStatus(row) {
+  const keys = Object.keys(policyFieldLabels).map((field) => policyKey(row, field))
+  if (keys.some((key) => savingPolicyKeys.value.has(key))) return '保存中…'
+  if (keys.some((key) => savedPolicyKeys.value.has(key))) return '已保存'
+  return ''
+}
+
+async function savePolicy(row, field, nextValue) {
+  const key = policyKey(row, field)
+  if (savingPolicyKeys.value.has(key)) return
+  const current = policies.value[row.id]
+  if (!current) return
+  savingPolicyKeys.value.add(key)
+  savedPolicyKeys.value.delete(key)
   try {
-    await updateResourcePolicies(records.value.map((record) => ({
+    await updateResourcePolicies([{
       resourceType: accessResourceTypes[recordType.value],
-      resourceId: record.id,
-      viewAllowed: Boolean(policies.value[record.id]?.viewAllowed),
-      downloadAllowed: Boolean(policies.value[record.id]?.downloadAllowed),
-      aiUseAllowed: Boolean(policies.value[record.id]?.aiUseAllowed)
-    })))
-    ElMessage.success('内部访问权限已保存；关闭权限会撤销对应有效授权')
-    await loadRecords()
+      resourceId: row.id,
+      viewAllowed: Boolean(current.viewAllowed),
+      downloadAllowed: Boolean(current.downloadAllowed),
+      aiUseAllowed: Boolean(current.aiUseAllowed)
+    }])
+    savedPolicyKeys.value.add(key)
+    ElMessage.success(`${policyFieldLabels[field]}已更新`)
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || '保存内部访问权限失败')
+    current[field] = !nextValue
+    ElMessage.error(error.response?.data?.message || '保存内部访问权限失败，开关已还原')
+  } finally {
+    savingPolicyKeys.value.delete(key)
   }
 }
 
@@ -371,7 +487,51 @@ function openEditDrawer(record) {
   drawerVisible.value = true
 }
 
-async function saveRecord() {
+/* 必填项在前端先拦一道：省掉一次服务端往返，并且把问题标在输入框上。
+   抽屉里的提示不用 toast——长提示会盖住抽屉标题，改为就地标红并滚动到第一个出错的字段。 */
+function validateRequired() {
+  Object.keys(fieldErrors).forEach((key) => delete fieldErrors[key])
+  let missing = 0
+  for (const field of config.value.fields) {
+    if (!field.required) continue
+    if (field.visibleWhen && !field.visibleWhen(form)) continue
+    if (String(form[field.key] ?? '').trim()) continue
+    fieldErrors[field.key] = '此项必填'
+    missing += 1
+  }
+  if (!missing) return true
+  revealMoreFields()
+  nextTick(focusFirstInvalid)
+  return false
+}
+
+function focusFirstInvalid() {
+  const root = drawerRef.value?.$el
+  const scope = root?.querySelector ? root : document
+  scope.querySelector('.el-form-item.is-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+/* 关抽屉前先看有没有改动，避免误点遮罩把填了一半的内容丢掉 */
+async function closeDrawer(done) {
+  if (hasUnsavedChanges.value) {
+    try {
+      await ElMessageBox.confirm('抽屉里有还没保存的内容，关闭后会丢失。', '放弃这些修改？', {
+        confirmButtonText: '放弃修改',
+        cancelButtonText: '继续编辑',
+        type: 'warning'
+      })
+    } catch {
+      return
+    }
+  }
+  if (typeof done === 'function') done()
+  else drawerVisible.value = false
+}
+
+/* 保存后默认关闭。「保存并继续」留在抽屉并直接进入编辑态：
+   带附件的记录常要接着传文件，省掉「关掉抽屉→重新打开这条」的两步。 */
+async function saveRecord(keepOpen = false) {
+  if (!validateRequired()) return
   saving.value = true
   try {
     if (recordType.value === 'papers') {
@@ -382,7 +542,17 @@ async function saveRecord() {
     if (editingId.value) {
       await updateRecord(recordType.value, editingId.value, payload)
     } else {
-      await createRecord(recordType.value, payload)
+      const created = await createRecord(recordType.value, payload)
+      editingId.value = created?.id ?? null
+      /* 未拿到 id 时不假装停在编辑态，否则附件按钮会出现但传不上去 */
+      if (keepOpen && !editingId.value) keepOpen = false
+    }
+    initialSnapshot.value = formSnapshot()
+    if (keepOpen) {
+      ElMessage.success(supportsAttachments.value ? '已保存，可以继续上传附件' : '已保存，可继续修改')
+      if (supportsAttachments.value && editingId.value) await loadAttachments(editingId.value)
+      await loadRecords()
+      return
     }
     ElMessage.success('保存成功')
     drawerVisible.value = false
@@ -428,7 +598,45 @@ async function moveRecord(row, direction) {
   } finally { reorderWorking.value = false }
 }
 
+/* 上移/下移在操作列里收进「更多」：它们是低频动作，不该和编辑/删除抢同样的宽度 */
+function canMove(row, index, direction) {
+  if (!reorderSupported.value || listIsQueried.value || reorderWorking.value) return false
+  const position = rowGlobalIndex(index)
+  return direction < 0 ? position > 0 : position < visibleRecords.value.length - 1
+}
+
+function onMoveCommand(row, index, command) {
+  if (!canMove(row, index, command === 'up' ? -1 : 1)) return
+  moveRecord(row, command === 'up' ? -1 : 1)
+}
+
 function onSelectionChange(rows) { selectedRows.value = rows }
+function onPaperSortChange({ prop, order }) {
+  paperSort.prop = order ? prop : ''
+  paperSort.order = order || ''
+  page.value = 1
+}
+
+function onSortSelect(value) {
+  if (!value) {
+    clearPaperQuery()
+    return
+  }
+  const [prop, order] = String(value).split(':')
+  paperSort.prop = prop
+  paperSort.order = order
+  page.value = 1
+  /* 让表头箭头与下拉保持一致；table.sort 会再发一次 sort-change，值相同不会抖动 */
+  achievementTableRef.value?.sort?.(prop, order)
+}
+
+function clearPaperQuery() {
+  Object.assign(paperFilter, EMPTY_PAPER_FILTER)
+  paperSort.prop = ''
+  paperSort.order = ''
+  achievementTableRef.value?.clearSort?.()
+  page.value = 1
+}
 
 function rowGlobalIndex(index) {
   return (page.value - 1) * pageSize.value + index
@@ -604,6 +812,7 @@ function fieldValue(row, key) {
 
 watch(recordType, () => {
   resetForm()
+  clearPaperQuery()
   attachments.value = []
   page.value = 1
   loadRecords()
@@ -612,6 +821,22 @@ watch(recordType, () => {
 watch(pageSize, () => {
   if (page.value > totalPages.value) page.value = totalPages.value
 })
+
+/* 条件一变就回到第一页，否则页码可能停在一个已经不存在的页上 */
+watch(() => [paperFilter.keyword, paperFilter.venueType, paperFilter.jcrQuartile, paperFilter.yearFrom, paperFilter.yearTo], () => {
+  page.value = 1
+})
+
+watch(visibleRecords, () => {
+  if (page.value > totalPages.value) page.value = totalPages.value
+})
+
+/* 填上内容就把红字撤掉，不必等下一次点保存 */
+watch(form, () => {
+  for (const key of Object.keys(fieldErrors)) {
+    if (String(form[key] ?? '').trim()) delete fieldErrors[key]
+  }
+}, { deep: true })
 
 watch(() => [recordType.value, form.publicationName, form.venueType], () => {
   if (form.ccfReferenceId && (
@@ -640,16 +865,64 @@ onMounted(() => {
       <div>
         <h2>{{ config.title }}</h2>
         <p>{{ config.description }}</p>
+        <p class="header-hint">行内「查看 / 下载 / AI」开关改动后立即保存；关闭权限会撤销对应的有效授权。</p>
       </div>
       <div>
         <el-button v-if="recordType === 'papers'" @click="openBulkPreview()">历史论文智能补全</el-button>
         <el-button v-if="recordType === 'certificates'" type="success" @click="openQuickOcr">上传证书并 OCR 识别</el-button>
-        <el-button @click="savePolicies">保存内部权限</el-button>
         <el-button type="primary" @click="openCreateDrawer">新增</el-button>
       </div>
     </header>
 
-    <div class="batch-toolbar">
+    <div v-if="recordType === 'papers'" class="paper-filter">
+      <el-input
+        v-model="paperFilter.keyword"
+        clearable
+        placeholder="搜索标题、作者、期刊、关键词"
+        class="paper-filter-keyword"
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <el-select v-model="paperFilter.venueType" placeholder="全部载体" clearable class="paper-filter-select">
+        <el-option label="期刊论文" value="JOURNAL" />
+        <el-option label="会议论文" value="CONFERENCE" />
+        <el-option label="待确认" value="UNKNOWN" />
+      </el-select>
+      <el-select v-model="paperFilter.jcrQuartile" placeholder="全部 JCR 分区" clearable class="paper-filter-select">
+        <el-option v-for="quartile in ['Q1', 'Q2', 'Q3', 'Q4']" :key="quartile" :label="quartile" :value="quartile" />
+      </el-select>
+      <el-select
+        :model-value="sortSelectValue"
+        placeholder="排序"
+        clearable
+        class="paper-filter-select"
+        @update:model-value="onSortSelect"
+      >
+        <el-option v-for="option in sortOptions" :key="option.value" :label="option.label" :value="option.value" />
+      </el-select>
+      <el-input-number
+        v-model="paperFilter.yearFrom"
+        :min="1950"
+        :max="2100"
+        :controls="false"
+        placeholder="起始年"
+        class="paper-filter-year"
+      />
+      <span class="paper-filter-dash">—</span>
+      <el-input-number
+        v-model="paperFilter.yearTo"
+        :min="1950"
+        :max="2100"
+        :controls="false"
+        placeholder="截止年"
+        class="paper-filter-year"
+      />
+      <span class="paper-filter-count">筛出 {{ visibleRecords.length }} / 共 {{ records.length }} 条</span>
+      <el-button v-if="listIsQueried" link type="primary" @click="clearPaperQuery">清除筛选与排序</el-button>
+      <span v-if="listIsQueried" class="paper-filter-hint">筛选或排序生效时不能调整顺序</span>
+    </div>
+
+    <div v-if="selectedRows.length" class="batch-toolbar">
       <strong>已选择 {{ selectedRows.length }} 条</strong>
       <el-select v-model="batchForm.isPublic" clearable placeholder="公开状态">
         <el-option label="公开" :value="true" /><el-option label="隐藏" :value="false" />
@@ -677,53 +950,99 @@ onMounted(() => {
       class="reorder-limit-alert"
     />
 
-    <el-table ref="achievementTableRef" class="achievement-table" v-loading="loading" :data="pagedRecords" row-key="id" border @selection-change="onSelectionChange">
+    <el-table ref="achievementTableRef" class="achievement-table" v-loading="loading" :data="pagedRecords" row-key="id" border @selection-change="onSelectionChange" @sort-change="onPaperSortChange">
       <el-table-column type="selection" width="48" reserve-selection :selectable="(row) => selectedRows.some((item) => item.id === row.id) || selectedRows.length < 100" />
       <el-table-column type="index" label="序号" width="70" :index="(index) => (page - 1) * pageSize + index + 1" />
       <el-table-column
-        v-for="column in config.columns"
+        v-for="column in visibleColumns"
         :key="column"
+        :prop="column"
         :label="fieldLabel(column)"
-        min-width="160"
+        :min-width="columnWidth(column)"
+        :sortable="sortableColumns.includes(column) ? 'custom' : false"
       >
-        <template #default="{ row }">{{ fieldValue(row, column) }}</template>
-      </el-table-column>
-      <el-table-column v-if="recordType === 'papers'" label="评级状态" min-width="150">
         <template #default="{ row }">
-          <div class="pill-group">
-            <span v-if="row.ccfConfirmedAt" class="pill" :class="'pill-' + statusTone(row.ccfSource === 'MANUAL_USER_ENTRY' ? 'MANUAL' : 'USER_CONFIRMED')">
-              {{ row.ccfSource === 'MANUAL_USER_ENTRY' ? 'CCF 人工填写' : 'CCF 用户确认' }}
-            </span>
-            <span v-if="row.metricStatus" class="pill" :class="'pill-' + statusTone(row.metricStatus)">
-              {{ metricStatusLabels[row.metricStatus] || row.metricStatus }}
-            </span>
-          </div>
+          <span v-if="column === 'publicationName'" class="venue-cell">
+            <span class="pill pill-slate">{{ fieldValue(row, 'venueType') }}</span>
+            {{ row.publicationName || '—' }}
+          </span>
+          <template v-else>{{ fieldValue(row, column) }}</template>
         </template>
       </el-table-column>
-      <el-table-column label="公开" width="90">
+      <el-table-column label="状态" min-width="180">
         <template #default="{ row }">
-          <span class="pill" :class="'pill-' + visibilityTone(row.isPublic)">
-            {{ row.isPublic ? '公开' : '隐藏' }}
-          </span>
+          <div class="pill-group">
+            <span class="pill" :class="'pill-' + visibilityTone(row.isPublic)">
+              {{ row.isPublic ? '公开' : '隐藏' }}
+            </span>
+            <template v-if="recordType === 'papers'">
+              <span v-if="row.ccfConfirmedAt" class="pill" :class="'pill-' + statusTone(row.ccfSource === 'MANUAL_USER_ENTRY' ? 'MANUAL' : 'USER_CONFIRMED')">
+                {{ row.ccfSource === 'MANUAL_USER_ENTRY' ? 'CCF 人工填写' : 'CCF 用户确认' }}
+              </span>
+              <span v-if="row.metricStatus" class="pill" :class="'pill-' + statusTone(row.metricStatus)">
+                {{ metricStatusLabels[row.metricStatus] || row.metricStatus }}
+              </span>
+            </template>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="内部访问" min-width="250">
         <template #default="{ row }">
           <div v-if="policies[row.id]" class="policy-switches">
-            <el-switch v-model="policies[row.id].viewAllowed" active-text="查看" />
-            <el-switch v-model="policies[row.id].downloadAllowed" active-text="可申请下载" />
-            <el-switch v-model="policies[row.id].aiUseAllowed" active-text="可申请 AI" />
+            <el-switch
+              v-model="policies[row.id].viewAllowed"
+              :loading="isSavingPolicy(row, 'viewAllowed')"
+              :disabled="isSavingPolicy(row, 'viewAllowed')"
+              active-text="查看"
+              @change="value => savePolicy(row, 'viewAllowed', value)"
+            />
+            <el-switch
+              v-model="policies[row.id].downloadAllowed"
+              :loading="isSavingPolicy(row, 'downloadAllowed')"
+              :disabled="isSavingPolicy(row, 'downloadAllowed')"
+              active-text="可申请下载"
+              @change="value => savePolicy(row, 'downloadAllowed', value)"
+            />
+            <el-switch
+              v-model="policies[row.id].aiUseAllowed"
+              :loading="isSavingPolicy(row, 'aiUseAllowed')"
+              :disabled="isSavingPolicy(row, 'aiUseAllowed')"
+              active-text="可申请 AI"
+              @change="value => savePolicy(row, 'aiUseAllowed', value)"
+            />
+            <span v-if="policyStatus(row)" class="policy-state" :class="{ saving: isRowSaving(row) }">
+              {{ policyStatus(row) }}
+            </span>
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="270" fixed="right">
+      <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row, $index }">
-          <el-button link :disabled="!reorderSupported || rowGlobalIndex($index) === 0 || reorderWorking" @click="moveRecord(row, -1)">上移</el-button>
-          <el-button link :disabled="!reorderSupported || rowGlobalIndex($index) === records.length - 1 || reorderWorking" @click="moveRecord(row, 1)">下移</el-button>
           <el-button link type="primary" @click="openEditDrawer(row)">编辑</el-button>
           <el-button link type="danger" :loading="deletingIds.has(row.id)" @click="removeRecord(row)">删除</el-button>
+          <el-dropdown v-if="reorderSupported" trigger="click" class="row-more" @command="(command) => onMoveCommand(row, $index, command)">
+            <el-button link>更多</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="up" :disabled="!canMove(row, $index, -1) || listIsQueried">上移</el-dropdown-item>
+                <el-dropdown-item command="down" :disabled="!canMove(row, $index, 1) || listIsQueried">下移</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </template>
       </el-table-column>
+      <template #empty>
+        <div v-if="listIsQueried" class="table-empty">
+          <p class="table-empty-title">没有符合筛选条件的记录</p>
+          <p class="table-empty-hint">当前共 {{ records.length }} 条，换个条件或清除筛选再看。</p>
+          <el-button plain @click="clearPaperQuery">清除筛选</el-button>
+        </div>
+        <div v-else class="table-empty">
+          <p class="table-empty-title">还没有{{ config.title }}</p>
+          <p class="table-empty-hint">{{ supportsAttachments ? '每条记录可单独设置公开状态与内部访问权限，保存后可继续上传附件。' : '每条记录可单独设置公开状态与内部访问权限。' }}</p>
+          <el-button type="primary" plain @click="openCreateDrawer">新增第一条</el-button>
+        </div>
+      </template>
     </el-table>
 
     <div v-if="records.length" class="list-pagination">
@@ -738,53 +1057,31 @@ onMounted(() => {
     </div>
 
     <el-drawer
+      ref="drawerRef"
       v-model="drawerVisible"
       :title="editingId ? `编辑${config.title}` : `新增${config.title}`"
       size="680px"
+      :before-close="closeDrawer"
     >
       <el-form label-position="top">
-        <template v-for="field in config.fields" :key="field.key">
-        <el-form-item
-          v-if="!field.visibleWhen || field.visibleWhen(form)"
-          :label="field.label"
-          :required="field.required"
-        >
-          <el-date-picker
-            v-if="field.type === 'date'"
-            v-model="form[field.key]"
-            type="date"
-            value-format="YYYY-MM-DD"
-            placeholder="选择日期"
-          />
-          <el-input-number
-            v-else-if="field.type === 'number'"
-            v-model="form[field.key]"
-            :min="0"
-            :precision="field.precision ?? 0"
-            :step="field.step ?? 1"
-            controls-position="right"
-          />
-          <el-select
-            v-else-if="field.type === 'select'"
-            v-model="form[field.key]"
-            placeholder="请选择"
-          >
-            <el-option
-              v-for="option in field.options"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
+        <RecordFieldItem
+          v-for="field in coreFields"
+          :key="field.key"
+          :field="field"
+          :form="form"
+          :error="fieldErrors[field.key]"
+        />
+        <el-collapse v-if="moreFields.length" v-model="morePanels" class="more-fields">
+          <el-collapse-item :title="`更多信息（选填 ${moreFields.length} 项）`" name="more">
+            <RecordFieldItem
+              v-for="field in moreFields"
+              :key="field.key"
+              :field="field"
+              :form="form"
+              :error="fieldErrors[field.key]"
             />
-          </el-select>
-          <el-input
-            v-else-if="field.type === 'textarea'"
-            v-model="form[field.key]"
-            type="textarea"
-            :rows="field.rows ?? 4"
-          />
-          <el-input v-else v-model="form[field.key]" />
-        </el-form-item>
-        </template>
+          </el-collapse-item>
+        </el-collapse>
         <section v-if="recordType === 'papers'" class="rating-panel">
           <el-alert
             title="CCF 数据来自甲方指定的 2026 年第三方整理快照，不是 CCF 官网实时接口。"
@@ -863,7 +1160,7 @@ onMounted(() => {
         </div>
         <el-alert
           v-if="!editingId"
-          title="保存记录后可以上传附件。"
+          title="先点「保存并继续上传附件」，保存后不用关抽屉就能传文件。"
           type="info"
           show-icon
           :closable="false"
@@ -886,8 +1183,11 @@ onMounted(() => {
       </section>
 
       <template #footer>
-        <el-button @click="drawerVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveRecord">保存</el-button>
+        <el-button @click="closeDrawer()">取消</el-button>
+        <el-button :loading="saving" @click="saveRecord(true)">
+          {{ supportsAttachments ? '保存并继续上传附件' : '保存并继续' }}
+        </el-button>
+        <el-button type="primary" :loading="saving" @click="saveRecord(false)">保存</el-button>
       </template>
     </el-drawer>
 
@@ -968,11 +1268,17 @@ onMounted(() => {
   vertical-align: top;
 }
 .policy-switches { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.policy-state { font-size: 12px; color: var(--text-muted); }
+.policy-state.saving { color: var(--link); }
+.header-hint { margin: 6px 0 0; font-size: 12px; color: var(--text-muted); }
 .rating-panel { display: grid; gap: 12px; margin: 12px 0 20px; }
 .venue-matches { display: grid; gap: 8px; min-height: 24px; }
 .venue-match { display: flex; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
 .venue-match span { display: block; margin-top: 4px; color: var(--text-muted); font-size: 13px; }
 .metric-suggestion-button { justify-self: start; }
+.more-fields { margin: 2px 0 10px; border-top: 1px solid var(--border-hairline); border-bottom: none; }
+.more-fields :deep(.el-collapse-item__header) { font-size: 14px; color: var(--text-muted); }
+.more-fields :deep(.el-collapse-item__content) { padding-bottom: 0; }
 .manual-ccf-grid { display: grid; grid-template-columns: 130px 130px 1fr; gap: 10px; align-items: center; }
 .manual-ccf-grid .el-checkbox { grid-column: 1 / -1; }
 .bulk-preview-table { margin: 14px 0; }
@@ -981,6 +1287,24 @@ onMounted(() => {
 .list-pagination { display: flex; justify-content: flex-end; margin-top: 16px; }
 .batch-toolbar .el-select { width: 130px; }
 .quick-ocr-form { margin-top: 16px; }
+
+/* 空表格给出下一步，而不是只有一句「暂无数据」 */
+.table-empty { padding: 28px 16px; text-align: center; }
+.table-empty-title { margin: 0 0 6px; font-size: 15px; color: var(--text-strong); }
+.table-empty-hint { margin: 0 0 16px; font-size: 13px; color: var(--text-muted); }
+
+/* 论文筛选栏：只调展示范围，不产生额外请求 */
+.paper-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.paper-filter-keyword { width: 260px; }
+.paper-filter-select { width: 150px; }
+.paper-filter-year { width: 110px; }
+.paper-filter-dash { color: var(--text-muted); }
+.paper-filter-count { font-size: 13px; color: var(--text-muted); }
+.paper-filter-hint { font-size: 12px; color: var(--text-muted); }
+
+/* 载体标签跟着期刊名一起读，比单独一列省 160px 宽度 */
+.venue-cell { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.row-more { margin-left: 12px; vertical-align: middle; }
 
 h2 {
   margin: 0 0 8px;
